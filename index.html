@@ -1508,6 +1508,8 @@
       font-style: normal;
       letter-spacing: .11em;
     }
+    .verdict-idle.dealt-winner { color: var(--gold); text-transform: uppercase; }
+    .verdict-idle.dealt-prompt { font-size: clamp(11px, 3vw, 13px); letter-spacing: .06em; }
     .verdict-detail { color: var(--muted); font-family: var(--font); }
     .verdict-detail[data-best-payout] { color: var(--text); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
     .hint-line { height: auto; min-height: 0; overflow: visible; font-size: 11px; line-height: 1.25; }
@@ -2444,7 +2446,7 @@
       }
     }
 
-    // Evaluate all 32 hold subsets for a 5-card hand under a paytable.
+    // Evaluate the 32 holds, or just the original five cards when dealtOnly.
     // Returns { results: Array<{mask, ev, cards}>, bestEv, elapsedMs }
     // Bit i of mask corresponds to keeping hand[i].
     const STP_IDS = { stp_jacks: true, stp_bonus: true };
@@ -2473,7 +2475,7 @@
       ]);
     }
 
-    function evaluateHand(hand, paytableId, coins, includeBreakdown = false) {
+    function evaluateHand(hand, paytableId, coins, includeBreakdown = false, dealtOnly = false) {
       const t0 = performance.now();
       const pt = PAYTABLE_MAP[paytableId];
       const vec = vecForBet(pt, coins);
@@ -2489,9 +2491,10 @@
         remSuitMask[s] &= ~(1 << r);
       }
 
-      const results = new Array(32);
+      const firstMask = dealtOnly ? 31 : 0;
+      const results = new Array(32 - firstMask);
 
-      for (let hMask = 0; hMask < 32; hMask++) {
+      for (let hMask = firstMask; hMask < 32; hMask++) {
         for (let r = 0; r < 13; r++) heldRank[r] = 0;
         for (let i = 0; i < 11; i++) catCounts[i] = 0;
 
@@ -2547,10 +2550,10 @@
         const totalDraws = BINOM[47][d];
         const ev = sum / totalDraws;
 
-        results[hMask] = { mask: hMask, ev };
+        const row = results[hMask - firstMask] = { mask: hMask, ev };
         if (includeBreakdown) {
-          results[hMask].counts = Array.from(catCounts);
-          results[hMask].draws = totalDraws;
+          row.counts = Array.from(catCounts);
+          row.draws = totalDraws;
         }
       }
 
@@ -3478,6 +3481,7 @@
       if (!appState.soundOn) return;
       try {
         if (kind === "correct") { playTone(880, 0, 0.14, "sine", 0.16); playTone(1318.5, 0.11, 0.22, "sine", 0.16); }
+        else if (kind === "dealtWin") { playTone(1046.5, 0, 0.22, "sine", 0.085); playTone(2093, 0, 0.085, "sine", 0.025); }
         else if (kind === "close") { playTone(523.25, 0, 0.18, "sine", 0.14); }
         else if (kind === "wrong") { playTone(160, 0, 0.32, "sawtooth", 0.12, 85); }
         else if (kind === "deal") { playTone(1500, 0, 0.045, "square", 0.05); playTone(1100, 0.06, 0.045, "square", 0.05); }
@@ -3999,6 +4003,7 @@
         if (bestEvLine) bestEvLine.textContent = bestEvText(Number(bestEvLine.dataset.bestPayout));
         const costLine = el.verdictBox.querySelector("[data-cost]");
         if (costLine) costLine.textContent = `Cost ${evText(Number(costLine.dataset.cost))}`;
+        if (wagerChanged && !checked) setIdleVerdict();
         syncEvPanel();
       }
     }
@@ -4075,12 +4080,36 @@
       }
     }
 
+    const DEALT_HAND_NAMES = [
+      "Jacks or Better", "Two Pair", "Three of a Kind", "Straight", "Flush", "Full House",
+      "Four of a Kind", "Four of a Kind", "Four of a Kind", "Straight Flush", "Royal Flush"
+    ];
+
+    function dealtWinningName() {
+      if (currentHand.length !== 5) return "";
+      const { gameId, coins } = appState;
+      const { results: [dealt] } = evaluateHand(currentHand, gameId, coins, true, true);
+      if (dealt.ev <= 0) return "";
+      const category = dealt.counts.findIndex(count => count === 1);
+      const { qA, q24, q5K } = PAYTABLE_MAP[gameId].pay;
+      if (qA !== q24 || q24 !== q5K) {
+        if (category === CAT_QA) return "Four Aces";
+        if (category === CAT_Q24) return "Four 2s, 3s or 4s";
+        if (category === CAT_Q5K) return "Four 5s through Kings";
+      }
+      return DEALT_HAND_NAMES[category];
+    }
+
     function setIdleVerdict() {
       el.verdictBox.className = "verdict";
       const prompt = pairedQuizActive()
         ? `Hand ${firstPairHand() ? "A" : "B"}`
         : "SELECT CARDS TO HOLD";
-      el.verdictBox.innerHTML = `<div class="verdict-idle">${prompt}</div>`;
+      const winner = dealtWinningName();
+      el.verdictBox.innerHTML = winner
+        ? `<div class="verdict-idle dealt-winner">${winner}</div><div class="verdict-idle dealt-prompt">${prompt}</div>`
+        : `<div class="verdict-idle">${prompt}</div>`;
+      return Boolean(winner);
     }
 
     function updateCheckButton() {
@@ -5384,7 +5413,7 @@
         aceFaceHint(hand, results) || tensStraightHint(hand, results))) || straightFlushHint(hand, results);
     }
 
-    function dealNewHand(firstCrossHand = null) {
+    function dealNewHand(firstCrossHand = null, playDealSound = false) {
       endCardDrag();
       checked = false;
       checkingLock = false;
@@ -5473,7 +5502,13 @@
 
       updateModeVisibility();
       renderCards(0);
-      setIdleVerdict();
+      const winner = setIdleVerdict();
+      if (winner && (window.VpTrainerDevice || navigator.userActivation?.hasBeenActive ||
+          audioCtx?.state === "running")) {
+        playSound("dealtWin");
+      } else if (playDealSound) {
+        playSound("deal");
+      }
       updateCheckButton();
       syncEvPanel();
       saveQuizCheckpoint();
@@ -5646,7 +5681,6 @@
       if (checkingLock) return;
       endCardDrag();
       if (checked) {
-        playSound("deal");
         if (appState.mode === "quiz" && activeQuizPack) {
           quizRunHandIdx += 1;
         }
@@ -5657,7 +5691,7 @@
             saveState(); renderMistakeLog();
           }
         }
-        dealNewHand();
+        dealNewHand(null, true);
         return;
       }
       if (currentHand.length !== 5) return;
@@ -5838,7 +5872,10 @@
         renderQuizMenu();
       } else if (appState.mode === "replay" || checked || currentDrill?.entryId) {
         dealNewHand();
-      } else syncEvPanel();
+      } else {
+        setIdleVerdict();
+        syncEvPanel();
+      }
     }
 
     el.applyCustomPtBtn.addEventListener("click", () => {
