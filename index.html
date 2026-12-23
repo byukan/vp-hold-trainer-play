@@ -4927,12 +4927,13 @@
       const tiedRows = results.filter(r => bestEv - r.ev <= EPS);
       const bestHoldTxt = tiedRows.map(r => handLabel(maskToCards(checkerHand, r.mask))).join(" / ");
       const tieNote = tiedRows.length > 1 ? `<div class="verdict-detail">${tiedRows.length} tied holds</div>` : "";
-      const memoryHint = renderMemoryHint(memoryHintForHand(checkerHand, results, tiedRows.length));
+      const explanation = holdExplanationForResult(checkerHand, results, tiedRows.length);
+      const memoryHint = renderMemoryHint(explanation);
 
       renderCards(tiedRows.reduce((m, r) => m | r.mask, 0));
       el.verdictBox.className = "verdict checker";
       el.verdictBox.innerHTML =
-        gradedVerdictHeading(`Best: ${bestHoldTxt}`, { hasHint: Boolean(memoryHint), includeEvs: false }) +
+        gradedVerdictHeading(`Best: ${bestHoldTxt}`, { hasHint: Boolean(explanation), includeEvs: false }) +
         bestEvDetail(bestEv) +
         memoryHint + tieNote;
       el.verdictBox.scrollTop = 0;
@@ -6047,8 +6048,9 @@
       el.holdExplanation.hidden = !hint;
       if (!hint) return "";
       el.holdExplanationDetail.textContent = `${hint.title}. ${hint.detail}`;
-      el.holdExplanationRule.textContent = hint.rule;
-      return `<div class="memory-hint">${hint.title}</div>`;
+      el.holdExplanationRule.textContent = hint.rule ?? "";
+      el.holdExplanationRule.parentElement.hidden = !hint.rule;
+      return hint.rule ? `<div class="memory-hint">${hint.title}</div>` : "";
     }
 
     function hintCards(cards) {
@@ -6283,11 +6285,66 @@
         "On Royal STP, keep the pair of tens over an unsuited 10–J–Q–K draw.");
     }
 
+    function plainCardLabel(card) {
+      const rank = RANKS[cardRank(card)];
+      return `${rank === "T" ? "10" : rank}${SUITS[cardSuit(card)]}`;
+    }
+
+    function threeRoyalBroadwayHint(hand, results) {
+      const [best, other] = results;
+      const suited = maskToCards(hand, best.mask);
+      const broadway = maskToCards(hand, other.mask);
+      if (suited.length !== 3 || best.counts[CAT_RF] !== 1 || !suited.some(card => cardRank(card) === 12) ||
+          broadway.length !== 4 || other.counts[CAT_ST] === 0 ||
+          broadway.some(card => cardRank(card) < 8) || new Set(broadway.map(cardRank)).size !== 4 ||
+          broadway.every(card => cardSuit(card) === cardSuit(broadway[0]))) return null;
+
+      const missing = [8, 9, 10, 11, 12].map(rank => makeCard(rank, cardSuit(suited[0])))
+        .filter(card => !suited.includes(card));
+      const missingRanks = missing.map(cardRank);
+      const blockers = hand.filter(card => missingRanks.includes(cardRank(card)));
+      // Four copies of each missing rank yield 16 Broadway completions, including one royal.
+      const penalty = blockers.length
+        ? ` ${blockers.map(plainCardLabel).join(" and ")} ${blockers.length === 1 ? "removes" : "remove"} ${15 - best.counts[CAT_ST]} ordinary straight completions. Both royal cards are still live.`
+        : "";
+      return noteForMatchup({ best, other, winner: "3-royal", alternate: "4-Broadway" },
+        `${missing.map(plainCardLabel).join(" and ")} make the only royal in ${best.draws.toLocaleString("en-US")} two-card draws. The same hold makes ${best.counts[CAT_FL]} regular flushes.${penalty} Keeping ${broadway.map(plainCardLabel).join(" ")} makes a straight on ${other.counts[CAT_ST]} of ${other.draws} draws and has zero flush or royal draws.`,
+        "On this six-coin Royal STP paytable, keep three to a live royal with an ace over four mixed-suit cards to Broadway.");
+    }
+
     function memoryHintForHand(hand, results, tiedCount) {
       if (tiedCount > 1) return null;
       const stp = appState.gameId === "stp_jacks";
       return (stp && (aceTenRoyalHint(hand, results) || suitedTenHint(hand, results) ||
-        aceFaceHint(hand, results) || tensStraightHint(hand, results))) || straightFlushHint(hand, results);
+        aceFaceHint(hand, results) || tensStraightHint(hand, results) || threeRoyalBroadwayHint(hand, results))) || straightFlushHint(hand, results);
+    }
+
+    function describePayoutSwing(part, best, other) {
+      const [, categories] = PAYOUT_COMPONENTS.find(([name]) => name === part.name);
+      const outcomes = row => categories.reduce((sum, index) => sum + row.counts[index], 0).toLocaleString("en-US");
+      const draws = row => row.draws.toLocaleString("en-US");
+      return `For ${part.name}, the first hold has ${outcomes(best)} of ${draws(best)} outcomes and the second has ${outcomes(other)} of ${draws(other)}. That category contributes ${signedCredits(part.ev)} cr/hand to the difference.`;
+    }
+
+    function holdExplanationForResult(hand, results, tiedCount, attempt = null) {
+      const hint = memoryHintForHand(hand, results, tiedCount);
+      if (hint) return hint;
+
+      const top = results[0];
+      const missed = attempt && top.ev - attempt.ev > EPS;
+      const best = !missed && attempt ? attempt : top;
+      const other = missed ? attempt : results.find(row => row.mask !== best.mask);
+      const tied = top.ev - other.ev <= EPS;
+      const label = row => maskToCards(hand, row.mask).map(plainCardLabel).join(" ") || "Discard all";
+      const credits = row => evPayoutCredits(row.ev).toFixed(6);
+      const title = tied ? `${tiedCount} holds tie for best` :
+        `Exact comparison · ${signedCredits(evPayoutCredits(best.ev - other.ev))} cr/hand`;
+      const detail = [`${label(best)} averages ${credits(best)} credits per hand. ${label(other)} averages ${credits(other)}.`];
+      const factors = payoutChanges(other, best, machinePayVector()).sort((a, b) => b.ev - a.ev);
+      for (const factor of [factors[0], factors.at(-1)]) {
+        if (Math.abs(factor.ev) > EPS) detail.push(describePayoutSwing(factor, best, other));
+      }
+      return { title, detail: detail.join(" ") };
     }
 
     function dealNewHand(firstCrossHand = null, playDealSound = false) {
@@ -6629,12 +6686,13 @@
       const bestHoldTxt = tiedRows.map(r => handLabel(maskToCards(currentHand, r.mask))).join(" / ") +
         (tiedRows.length > 1 ? ` (${tiedRows.length} tied)` : "");
       const crossLines = crossVerdictLines(bestHoldTxt, results);
-      const memoryHint = renderMemoryHint(crossLines ? null : memoryHintForHand(currentHand, results, tiedRows.length));
+      const explanation = crossLines ? null : holdExplanationForResult(currentHand, results, tiedRows.length, userRow);
+      const memoryHint = renderMemoryHint(explanation);
 
       if (correct) {
         el.verdictBox.className = "verdict correct";
         el.verdictBox.innerHTML =
-          gradedVerdictHeading("Correct", { hasHint: Boolean(memoryHint) }) +
+          gradedVerdictHeading("Correct", { hasHint: Boolean(explanation) }) +
           bestEvDetail(bestEv) +
           memoryHint +
           `<div class="verdict-detail">${tiedRows.length > 1 ? "Best holds: " + bestHoldTxt : userHoldTxt}</div>` +
@@ -6645,7 +6703,7 @@
         const wrongHold = heldMask & ~tiedUnionMask;
         el.verdictBox.className = close ? "verdict close" : "verdict mistake";
         el.verdictBox.innerHTML =
-          gradedVerdictHeading(title, { detail: `-${evPerWageredCoin(cost).toFixed(4)}/coin`, hasHint: Boolean(memoryHint) }) +
+          gradedVerdictHeading(title, { detail: `-${evPerWageredCoin(cost).toFixed(4)}/coin`, hasHint: Boolean(explanation) }) +
           bestEvDetail(bestEv) +
           memoryHint +
           costDetail(cost) +

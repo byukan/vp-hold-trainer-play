@@ -155,22 +155,79 @@ def check_why(page: Page, evidence: Path, *, visible_before_scroll: bool) -> Non
     expect(why).to_be_focused()
 
 
-def trainer_hint(page: Page, evidence: Path, denomination: float) -> None:
+def restore_deal(page: Page, cards: list[str], mask: int, denomination: float = 1) -> None:
     page.wait_for_function("() => Boolean(JSON.parse(localStorage.vp_hold_trainer_state_v1 || '{}').trainerCheckpoint)")
-    # Seed the reported A/K hand for repeatability. All taps/assertions below use the UI.
-    page.evaluate("""denom => {
+    # Seed a real save checkpoint. Interact through the visible controls after reload.
+    page.evaluate("""({cards, mask, denomination}) => {
         const ranks = '23456789TJQKA', suits = 'shdc';
         const saved = JSON.parse(localStorage.vp_hold_trainer_state_v1);
-        saved.trainerCheckpoint.hand = ['Ad', '3s', 'Kh', '2s', 'Tc'].map(
+        saved.trainerCheckpoint.hand = cards.map(
             ([rank, suit]) => (ranks.indexOf(rank) << 2) | suits.indexOf(suit));
-        saved.trainerCheckpoint.heldMask = 1;
-        saved.denom = denom;
+        saved.trainerCheckpoint.heldMask = mask;
+        saved.denom = denomination;
         localStorage.setItem('vp_hold_trainer_state_v1', JSON.stringify(saved));
-    }""", denomination)
+    }""", {"cards": cards, "mask": mask, "denomination": denomination})
     page.reload()
+
+
+def trainer_hint(page: Page, evidence: Path, denomination: float) -> None:
+    restore_deal(page, ["Ad", "3s", "Kh", "2s", "Tc"], 1, denomination)
     expect(page.get_by_role("button", name="Ace of diamonds held")).to_be_visible()
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
     check_why(page, evidence, visible_before_scroll=True)
+
+
+def royal_hint(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
+    why = page.get_by_role("button", name="Why?", exact=True)
+    expect(why).to_have_count(0)
+    for name in ("Jack of hearts", "Queen of hearts", "Ace of hearts"):
+        viewport_tap(page, page.get_by_role("button", name=name, exact=True))
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.get_by_text("Correct", exact=True)).to_be_visible()
+    expect(page.get_by_text("Best EV $7.10 / hand ($70.95 / 10 plays)", exact=True)).to_be_visible()
+    expect(page.get_by_text("3-royal vs 4-Broadway · +4.116559 cr/hand", exact=True)).to_be_in_viewport(ratio=1)
+    page.screenshot(path=evidence / "royal-graded.png")
+    page.reload()
+    viewport_tap(page, why)
+    explanation = page.get_by_role("region", name="Why this hold wins")
+    expect(explanation).to_contain_text("+4.116559 cr/hand")
+    expect(explanation).to_contain_text("10♥ and K♥ make the only royal")
+    expect(explanation).to_contain_text("K♠ removes 4 ordinary straight completions")
+    expect(explanation).to_contain_text("44 regular flushes")
+    expect(explanation).to_contain_text("4 of 47 draws")
+    page.screenshot(path=evidence / "royal-explanation.png")
+    page.get_by_role("button", name="Back to hand", exact=True).tap()
+    expect(why).to_be_focused()
+
+
+def ordinary_hint(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["2s", "4h", "Ah", "Js", "Jc"], 0)
+    why = page.get_by_role("button", name="Why?", exact=True)
+    expect(why).to_have_count(0)
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    viewport_tap(page, why)
+    explanation = page.get_by_role("region", name="Why this hold wins")
+    expect(explanation).to_contain_text("Exact comparison")
+    expect(explanation).to_contain_text("J♠ J♣ averages")
+    expect(explanation).to_contain_text("Discard all averages")
+    expect(explanation).to_contain_text("outcomes")
+    expect(explanation.get_by_text("Remember", exact=True)).to_be_hidden()
+    page.screenshot(path=evidence / "ordinary-explanation.png")
+
+
+def tied_hint(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["As", "3d", "Kh", "6c", "Td"], 0)
+    viewport_tap(page, page.get_by_role("button", name="Ace of spades", exact=True))
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.get_by_text("Correct", exact=True)).to_be_visible()
+    viewport_tap(page, page.get_by_role("button", name="Why?", exact=True))
+    explanation = page.get_by_role("region", name="Why this hold wins")
+    expect(explanation).to_contain_text("2 holds tie for best")
+    exact = f"{86677 / 35673:.6f}"
+    expect(explanation).to_contain_text(f"A♠ averages {exact} credits per hand")
+    expect(explanation).to_contain_text(f"K♥ averages {exact}")
+    page.screenshot(path=evidence / "tied-explanation.png")
 
 
 def checker_hint(page: Page, evidence: Path) -> None:
@@ -263,6 +320,10 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
         collect(checks, f"{engine} {width}×{height} Why? at ${denom:g}/coin", lambda: trainer_hint(page, evidence, denom))
         page.close()
     detail_cases = [
+        (320, 488, "Three to a royal explanation after reload", royal_hint),
+        (1280, 900, "Three to a royal explanation after reload", royal_hint),
+        (390, 844, "Ordinary hold explanation", ordinary_hint),
+        (390, 844, "Tied holds explanation", tied_hint),
         (320, 488, "Checker deck and hint", checker_hint),
         (360, 640, "Checker deck and hint", checker_hint),
         (390, 844, "Checker deck and hint", checker_hint),
