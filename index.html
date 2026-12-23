@@ -1425,7 +1425,7 @@
       border: 1px solid #7192d5a8;
       border-radius: 10px;
     }
-    body:not(.checker-mode) .machine-pays { padding-top: 22px; }
+    body:not(.checker-mode) .machine-pays { padding-top: 24px; }
     .machine-paytable-toggle {
       position: absolute;
       inset: 0;
@@ -1435,12 +1435,18 @@
       align-items: flex-start;
       border: 1px solid transparent;
       border-radius: 10px;
-      padding: 4px 9px;
+      padding: 2px 8px;
       background: transparent;
       color: var(--gold);
-      font: 800 10px/1.2 var(--font);
+      font: 800 11px/1.2 var(--font);
       letter-spacing: .07em;
       cursor: pointer;
+    }
+    .machine-paytable-label {
+      padding: 1px 6px;
+      border: 1px solid #b48f52;
+      border-radius: 5px;
+      background: #1b3e80;
     }
     .machine-paytable-toggle.active { border-color: var(--gold); }
     body.checker-mode .machine-paytable-toggle { display: none; }
@@ -1592,7 +1598,8 @@
       flex: none;
     }
     .pair-verdict-actions .hint-summary { align-self: center; }
-    .show-hold-evs {
+    .graded-verdict-actions { display: flex; gap: 5px; }
+    .show-hold-evs, .why-hold {
       min-height: 32px;
       padding: 3px 8px;
       border: 1px solid #ffde95;
@@ -1603,12 +1610,12 @@
       white-space: nowrap;
       cursor: pointer;
     }
-    .show-hold-evs:focus-visible { outline: 2px solid #fff4db; outline-offset: 2px; }
+    .why-hold { border-color: #afc6f4; background: #204585; color: var(--text); }
     @media (max-width: 359px) {
       .graded-verdict-heading .verdict-title { font-size: 12px; letter-spacing: .02em; }
     }
     @media (max-width: 600px) and (max-height: 535px) {
-      .show-hold-evs { min-height: 28px; }
+      .show-hold-evs, .why-hold { min-height: 28px; }
       .pair-verdict-actions .show-hold-evs { min-height: 24px; }
     }
     .verdict.checker .verdict-title > span,
@@ -1725,6 +1732,7 @@
       background: transparent;
     }
     .controls, .deal-draw { height: var(--draw-height); min-height: var(--draw-height); }
+    .deal-draw { scroll-margin-block-end: max(6px, env(safe-area-inset-bottom, 0px)); }
     .icon-btn, .btn-sm, .btn-secondary, .btn-secondary.ctl-small, .checker-actions .btn-secondary {
       border: 1px solid #7695ba;
       border-radius: 9px;
@@ -1797,6 +1805,7 @@
     }
     #evBackdrop { z-index: 61; }
     body.quiz-list-view .machine-paytable, body.quiz-list-view .machine-readout { display: none; }
+    .empty-actions .btn[hidden] { display: none; }
     .settings-panel h2 {
       margin: 0;
       color: #fff0d1;
@@ -2001,6 +2010,17 @@
     .picker-card.red { color: var(--suit-red); }
     .picker-card.black { color: var(--suit-black); }
 
+    @media (min-width: 320px) and (max-width: 374px) and (orientation: portrait) {
+      .checker-wrap { margin-inline: -10px; }
+      .checker-grid { padding: 1px; }
+      .checker-actions { margin-inline: 7px; }
+      .picker-row { grid-template-columns: repeat(13, minmax(0, 1fr)); column-gap: 0; }
+      .picker-suit-end { display: none; }
+    }
+    @media (min-width: 348px) and (max-width: 374px) and (orientation: portrait) {
+      .picker-row { column-gap: 2px; }
+    }
+
     @media (max-height: 720px) {
       .app {
         --app-gap: 6px;
@@ -2044,7 +2064,7 @@
         --cross-verdict-height: 122px;
         --play-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 6px));
       }
-      body.hand-in-play .machine-pays { height: 88px; padding-top: 17px; }
+      body.hand-in-play .machine-pays { height: 88px; padding-top: 22px; }
       body.hand-in-play :is(.mp-row, .mp-pay) { font-size: clamp(9px, 2.45vw, 10px); }
       body.hand-in-play .table-area { padding-bottom: 8px; }
       body.hand-in-play .machine-readout { min-height: 26px; }
@@ -2065,6 +2085,78 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .quiz-menu > :not(.quiz-card), .quiz-menu > .resume-quiz { grid-column: 1 / -1; }
+    }
+    @media (min-width: 520px) and (max-height: 500px) and (orientation: landscape) {
+      body.hand-in-play:not(.system-large-text) .app {
+        --app-top: max(5px, env(safe-area-inset-top, 0px));
+        --app-gap: 4px;
+        --header-height: 46px;
+        --mode-tabs-height: 34px;
+        --draw-height: 44px;
+        --verdict-height: clamp(76px, 26svh, 110px);
+        --cross-verdict-height: var(--verdict-height);
+        max-width: 820px;
+        padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
+      }
+      body.hand-in-play:not(.system-large-text) .brand-title { font-size: clamp(24px, 4vw, 30px); }
+      body.hand-in-play:not(.system-large-text) .brand-sub {
+        font-size: clamp(9px, 1.6vw, 11px);
+        white-space: nowrap;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel {
+        display: grid;
+        grid-template-columns: minmax(252px, 2fr) minmax(0, 3fr);
+        grid-template-areas: "pays cards" "verdict cards" "verdict wager";
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        gap: 5px 9px;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) {
+        grid-template-areas: "progress progress" "pays cards" "verdict cards" "verdict wager";
+        grid-template-rows: auto auto minmax(0, 1fr) auto;
+      }
+      body.hand-in-play:not(.system-large-text) .quiz-progress-bar { grid-area: progress; height: 36px; }
+      body.hand-in-play:not(.system-large-text) #quizBackBtn { height: 30px; min-height: 30px; }
+      body.hand-in-play:not(.system-large-text) .machine-paytable { grid-area: pays; }
+      body.hand-in-play:not(.system-large-text) .machine-paytable-toggle { padding-block: 0; }
+      body.hand-in-play:not(.system-large-text) .machine-pays {
+        height: clamp(86px, 24svh, 102px);
+        padding-top: 18px;
+      }
+      body.hand-in-play:not(.system-large-text) .mp-row {
+        grid-template-columns: minmax(0, 1fr) 34px;
+        font-size: clamp(9px, 1.5vw, 10px);
+      }
+      body.hand-in-play:not(.system-large-text) .mp-hand { padding-inline: 2px; }
+      body.hand-in-play:not(.system-large-text) .mp-pay { font-size: 9px; padding-inline: 1px; }
+      body.hand-in-play:not(.system-large-text) .verdict { grid-area: verdict; }
+      body.hand-in-play:not(.system-large-text) .table-area {
+        grid-area: cards;
+        align-self: center;
+        padding-block: 40px 12px;
+      }
+      body.hand-in-play:not(.system-large-text) .cards-grid {
+        width: min(100%, 107svh);
+        margin-inline: auto;
+      }
+      body.hand-in-play:not(.system-large-text) .card-face { max-height: none; }
+      body.hand-in-play:not(.system-large-text) .machine-readout { grid-area: wager; }
+    }
+    @media (min-width: 520px) and (max-width: 600px) and (max-height: 500px) and (orientation: landscape) {
+      body.hand-in-play:not(.system-large-text) .graded-verdict-heading {
+        grid-template-areas: "title actions" "loss loss";
+        gap: 1px 8px;
+      }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title { display: contents; }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title > span:first-child {
+        grid-area: title;
+        align-self: center;
+        font-size: 12px;
+      }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title > span + span {
+        grid-area: loss;
+        font-size: 11px;
+      }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-actions { grid-area: actions; }
     }
     body.system-large-text .header {
       height: auto;
@@ -2106,6 +2198,7 @@
       font-size: 13px;
       background: #0d2765;
     }
+    body.system-large-text .machine-paytable-label { border: 0; background: transparent; }
     body.system-large-text .table-area { padding-top: 58px; }
     body.system-large-text.checker-mode .table-area { padding-top: 6px; }
     body.system-large-text .dealt-winner { line-height: 1.16; }
@@ -2321,7 +2414,7 @@
 
       <div class="machine-paytable">
         <button type="button" class="machine-paytable-toggle" id="evsBtn" aria-expanded="false" aria-controls="evPanelBody">
-          SEE PAYS / EVs <span aria-hidden="true">▾</span>
+          <span class="machine-paytable-label">SEE PAYS / EVs</span> <span aria-hidden="true">▾</span>
         </button>
         <section class="machine-pays" id="machinePays" role="table" aria-label="Current payouts in credits"></section>
       </div>
@@ -4189,6 +4282,27 @@
     function cardName(card) {
       return `${CARD_RANK_NAMES[card >> 2]} of ${CHECKER_SUIT_NAMES[card & 3].toLowerCase()}`;
     }
+    function bindCheckerPick(button, card) {
+      // A stationary touch near the browser edge can finish without a click.
+      let touch = null;
+      button.addEventListener("pointerdown", event => {
+        if (event.pointerType !== "touch" || button.disabled) return;
+        touch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      });
+      button.addEventListener("pointermove", event => {
+        if (touch?.id === event.pointerId && crossedTapSlop(touch, event)) touch = null;
+      });
+      for (const type of ["pointerup", "pointercancel"]) {
+        button.addEventListener(type, event => {
+          if (touch?.id !== event.pointerId) return;
+          const start = touch;
+          touch = null;
+          if (type === "pointerup" && !crossedTapSlop(start, event) &&
+              button.contains(document.elementFromPoint(event.clientX, event.clientY))) pickCheckerCard(card);
+        });
+      }
+      button.addEventListener("click", event => pickCheckerCard(card, event?.detail === 0));
+    }
     for (const s of CHECKER_SUIT_ORDER) {
       const row = document.createElement("div");
       row.className = "picker-row";
@@ -4201,7 +4315,7 @@
         btn.className = "picker-card " + (SUIT_RED[s] ? "red" : "black");
         btn.innerHTML = `<span class="picker-rank">${r === 8 ? "10" : RANKS[r]}</span><span class="picker-suit-ico" aria-hidden="true">${SUIT_SVG[s]}</span>`;
         btn.setAttribute("aria-label", cardName(c));
-        btn.addEventListener("click", event => pickCheckerCard(c, event?.detail === 0));
+        bindCheckerPick(btn, c);
         row.appendChild(btn);
         pickerButtons[c] = btn;
       }
@@ -4312,11 +4426,12 @@
     }
     const SHOW_HOLD_EVS_BUTTON =
       `<button type="button" class="show-hold-evs" data-show-hold-evs aria-haspopup="dialog" aria-controls="evPanel">Show EVs</button>`;
-    function gradedVerdictHeading(title, detail = "") {
-      return `<div class="graded-verdict-heading">` +
-        `<div class="verdict-title"><span>${title}</span>${detail ? `<span>${detail}</span>` : ""}</div>` +
-        SHOW_HOLD_EVS_BUTTON +
-        `</div>`;
+    const WHY_HOLD_BUTTON =
+      `<button type="button" class="why-hold" data-review="holdExplanation" aria-controls="holdExplanation">Why?</button>`;
+    function gradedVerdictHeading(title, { detail = "", hasHint = false, includeEvs = true } = {}) {
+      const heading = `<div class="verdict-title"><span>${title}</span>${detail ? `<span>${detail}</span>` : ""}</div>`;
+      const actions = (hasHint ? WHY_HOLD_BUTTON : "") + (includeEvs ? SHOW_HOLD_EVS_BUTTON : "");
+      return actions ? `<div class="graded-verdict-heading">${heading}<div class="graded-verdict-actions">${actions}</div></div>` : heading;
     }
     function evText(ev, isLoss = false) {
       const credits = evPayoutCredits(ev);
@@ -4680,7 +4795,9 @@
       const hasEvChart = currentHand.length === 5 && evUnlocked();
       if (!hasEvChart) evShowingPayouts = true;
       const showEvs = paysOpen && hasEvChart && !evShowingPayouts;
-      el.evPanelTitle.textContent = showEvs ? "Exact Hold EVs" : "Paytable";
+      el.evPanelTitle.textContent = showEvs
+        ? pairedQuizActive() ? "Exact Hold EVs · Hand B" : "Exact Hold EVs"
+        : "Paytable";
       el.payMarquee.hidden = showEvs;
       el.evChartView.hidden = !showEvs;
       el.evShowPays.setAttribute("aria-pressed", showEvs ? "false" : "true");
@@ -4699,6 +4816,7 @@
       if (document.body) document.body.classList.toggle("ev-unlocked", showEvs);
       if (document.body) document.body.classList.toggle("pays-open", paysOpen);
       el.evsBtn.classList.toggle("active", paysOpen);
+      el.checkerEvsBtn.textContent = hasEvChart && appState.mode === "checker" ? "Show EVs" : "Pays / EVs";
       el.checkerEvsBtn.classList.toggle("active", paysOpen);
       el.evsBtn.setAttribute("aria-expanded", paysOpen ? "true" : "false");
       el.checkerEvsBtn.setAttribute("aria-expanded", paysOpen ? "true" : "false");
@@ -4805,13 +4923,15 @@
       const tiedRows = results.filter(r => bestEv - r.ev <= EPS);
       const bestHoldTxt = tiedRows.map(r => handLabel(maskToCards(checkerHand, r.mask))).join(" / ");
       const tieNote = tiedRows.length > 1 ? `<div class="verdict-detail">${tiedRows.length} tied holds</div>` : "";
+      const memoryHint = renderMemoryHint(memoryHintForHand(checkerHand, results, tiedRows.length));
 
       renderCards(tiedRows.reduce((m, r) => m | r.mask, 0));
       el.verdictBox.className = "verdict checker";
       el.verdictBox.innerHTML =
-        gradedVerdictHeading(`Best: ${bestHoldTxt}`) +
+        gradedVerdictHeading(`Best: ${bestHoldTxt}`, { hasHint: Boolean(memoryHint), includeEvs: false }) +
         bestEvDetail(bestEv) +
-        renderMemoryHint(memoryHintForHand(checkerHand, results, tiedRows.length)) + tieNote;
+        memoryHint + tieNote;
+      el.verdictBox.scrollTop = 0;
       syncEvPanel();
     }
 
@@ -5304,6 +5424,11 @@
     function focusQuizView(target) {
       target.focus({ preventScroll: true });
       window.scrollTo(0, 0);
+      frameQuizAction();
+    }
+
+    function frameQuizAction() {
+      if (quizWagerLocked()) el.checkBtn.scrollIntoView({ block: "nearest" });
     }
 
     function quizWagerLocked() {
@@ -5917,9 +6042,9 @@
     function renderMemoryHint(hint) {
       el.holdExplanation.hidden = !hint;
       if (!hint) return "";
-      el.holdExplanationDetail.textContent = hint.detail;
+      el.holdExplanationDetail.textContent = `${hint.title}. ${hint.detail}`;
       el.holdExplanationRule.textContent = hint.rule;
-      return `<button type="button" class="hint-summary" data-review="holdExplanation" aria-controls="holdExplanation"><span>${hint.title}</span><span>Why?</span></button>`;
+      return `<div class="memory-hint">${hint.title}</div>`;
     }
 
     function hintCards(cards) {
@@ -6505,7 +6630,7 @@
       if (correct) {
         el.verdictBox.className = "verdict correct";
         el.verdictBox.innerHTML =
-          gradedVerdictHeading("Correct") +
+          gradedVerdictHeading("Correct", { hasHint: Boolean(memoryHint) }) +
           bestEvDetail(bestEv) +
           memoryHint +
           `<div class="verdict-detail">${tiedRows.length > 1 ? "Best holds: " + bestHoldTxt : userHoldTxt}</div>` +
@@ -6516,7 +6641,7 @@
         const wrongHold = heldMask & ~tiedUnionMask;
         el.verdictBox.className = close ? "verdict close" : "verdict mistake";
         el.verdictBox.innerHTML =
-          gradedVerdictHeading(title, `-${evPerWageredCoin(cost).toFixed(4)}/coin`) +
+          gradedVerdictHeading(title, { detail: `-${evPerWageredCoin(cost).toFixed(4)}/coin`, hasHint: Boolean(memoryHint) }) +
           bestEvDetail(bestEv) +
           memoryHint +
           costDetail(cost) +
@@ -7016,6 +7141,7 @@
     renderMistakeLog();
     if (!restoreTrainerCheckpoint(appState.trainerCheckpoint) &&
         (appState.quizCheckpoint?.paused || !restoreQuizCheckpoint(appState.quizCheckpoint))) dealNewHand();
+    frameQuizAction();
     if (pendingBrowserSnapshot && !browserWriteScheduled) queueBrowserSave(pendingBrowserSnapshot);
 
     // Run automated verification of all 21 known-answer test vectors (incl. STP flips)
