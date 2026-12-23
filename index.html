@@ -1855,6 +1855,21 @@
     .empty-state { padding: 18px 12px; }
     .empty-state .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
     .empty-actions button { min-height: 44px; }
+    .practice-save-status {
+      margin: 0;
+      color: var(--gold);
+      font: 700 clamp(10px, 2.8vw, 12px)/1.25 var(--font);
+      overflow-wrap: anywhere;
+    }
+    .brand .practice-save-status:not(:empty) { margin-top: 4px; }
+    .practice-save-status:not(:empty) + .brand-sub { display: none; }
+    .settings-save-status:empty { display: none; }
+    .settings-save-status:not(:empty) {
+      padding: 8px 10px;
+      border: 1px solid #d6a15b;
+      border-radius: 10px;
+      background: #352a26;
+    }
     .save-conflict {
       position: fixed;
       inset: 0;
@@ -2096,6 +2111,7 @@
     <header class="header">
       <div class="brand">
         <div class="brand-title">VP Hold Trainer</div>
+        <p class="practice-save-status" id="practiceSaveStatus" role="status"></p>
         <div class="brand-sub" id="activeGameSubtitle">Jacks or Better 9/5</div>
       </div>
       <button type="button" class="icon-btn" id="settingsToggleBtn" aria-expanded="false" aria-haspopup="dialog" aria-controls="settingsPanel">
@@ -2109,6 +2125,7 @@
         <h2 id="settingsTitle">Game &amp; settings</h2>
         <button type="button" class="btn-sm" id="settingsCloseBtn">Close</button>
       </div>
+      <p class="practice-save-status settings-save-status" id="settingsPracticeSaveStatus" role="status"></p>
       <div>
         <label class="setting-label" for="gameSelect" id="gameSelectLabel">Paytable (per coin at 5-coin max bet)</label>
         <select id="gameSelect" class="game-select"></select>
@@ -2538,9 +2555,12 @@
     const PAYTABLE_MAP = {};
     for (const pt of PAYTABLES) {
       PAYTABLE_MAP[pt.id] = pt;
-      pt.vec = new Float64Array([
-        pt.pay.jb, pt.pay.tp, pt.pay.tr, pt.pay.st, pt.pay.fl,
-        pt.pay.fh, pt.pay.q5K, pt.pay.q24, pt.pay.qA, pt.pay.sf, pt.pay.rf
+      pt.vec = payVector(pt.pay);
+    }
+
+    function payVector(pay) {
+      return new Float64Array([
+        pay.jb, pay.tp, pay.tr, pay.st, pay.fl, pay.fh, pay.q5K, pay.q24, pay.qA, pay.sf, pay.rf
       ]);
     }
 
@@ -3406,7 +3426,7 @@
         "In a close A versus unsuited A–J decision, check for a dead ten."],
     ];
 
-    // Structured Concept & Exception Quizzes (scores persisted per game × pack length)
+    // Structured Concept & Exception Quizzes (scores persisted per pack and wager)
     const QUIZ_CHALLENGE_COUNT = 3;
     const QUIZ_PACKS = [
       { id: "winning_hands", section: "beginner", title: "Winning Hands", total: 12, indices: [70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81] },
@@ -3475,9 +3495,7 @@
         p[k] = Number.isFinite(v) && v >= 0 ? v : DEFAULT_CUSTOM_PAY[k];
       }
       PAYTABLE_MAP["custom"].pay = p;
-      PAYTABLE_MAP["custom"].vec = new Float64Array([
-        p.jb, p.tp, p.tr, p.st, p.fl, p.fh, p.q5K, p.q24, p.qA, p.sf, p.rf
-      ]);
+      PAYTABLE_MAP["custom"].vec = payVector(p);
       PAYTABLE_MAP["custom"].stp = !!stp;
       PAYTABLE_MAP["custom"].label = stp
         ? `Custom STP (${p.rf * 5}/${p.sf * 5}/${p.q5K * 5}/${p.fh * 5}/${p.fl * 5} at 6 coins)`
@@ -3507,6 +3525,13 @@
       try { window.sessionStorage?.removeItem(PENDING_BROWSER_SAVE); } catch (_) {}
     }
 
+    function writePendingBrowserSave(serialized) {
+      try {
+        window.sessionStorage?.setItem(PENDING_BROWSER_SAVE,
+          JSON.stringify({ base: lastBrowserSnapshot, snapshot: serialized }));
+      } catch (_) {}
+    }
+
     function recoverPendingBrowserSave() {
       try {
         const pending = JSON.parse(window.sessionStorage?.getItem(PENDING_BROWSER_SAVE));
@@ -3515,7 +3540,10 @@
           return null;
         }
         return pending.snapshot;
-      } catch (_) { return null; }
+      } catch (_) {
+        clearPendingBrowserSave();
+        return null;
+      }
     }
 
     function readSavedState(read) {
@@ -3541,7 +3569,7 @@
         stats: {},      // key: `${gameId}::${mode}` -> {hands, streak, bestStreak, mistakes, evLost}
         mistakes: [],   // newest first: { id, hand, gameId, mode, userMask, bestMask, userEv, bestEv, cost, ts }
         customPay: Object.assign({}, DEFAULT_CUSTOM_PAY),
-        quizScores: {}, // key: game, pack ID and, for extended packs, length -> best correct count
+        quizScores: {}, // key: game, pack, length, and wager -> best correct count
         coins: 6,       // coins bet per hand, 1-6 (6 = Super Triple Play feature coin)
         denom: 1,       // dollars per coin
         customStp: false,
@@ -3560,7 +3588,14 @@
         if (!window.VpTrainerDevice) {
           const recover = recoverPendingBrowserSave();
           const pending = readSavedState(() => recover);
-          if (pending?.version === 1 && storedRevision(pending) > storedRevision(parsed)) {
+          // A journal based on the exact durable bytes can also hold the
+          // older mistakes omitted from that revision's quota fallback.
+          const pendingRevision = storedRevision(pending);
+          const savedRevision = storedRevision(parsed);
+          const extendsTrimmedSave = pendingRevision === savedRevision &&
+            Array.isArray(pending?.mistakes) && Array.isArray(parsed?.mistakes) &&
+            pending.mistakes.length > parsed.mistakes.length;
+          if (pending?.version === 1 && (pendingRevision > savedRevision || extendsTrimmedSave)) {
             pendingBrowserSnapshot = recover;
             parsed = pending;
           }
@@ -3631,7 +3666,7 @@
         }
         return { version: 1, igtDefaultV2: true, gameId, mode, stats, mistakes, customPay, quizScores,
                  coins, denom, customStp, drill, soundOn, soundDefaultV2: true, handCounter, recentTrainerHands, checkerHand,
-                 quizCheckpoint: parsed.quizCheckpoint };
+                 quizCheckpoint: parsed.quizCheckpoint, trainerCheckpoint: parsed.trainerCheckpoint };
       } catch (_) {
         return fallback;
       }
@@ -3657,40 +3692,53 @@
 
     function persistSnapshot(serialized) {
       const device = window.VpTrainerDevice;
-      if (!device && !browserSnapshotIsCurrent()) return false;
+      if (!device && !browserSnapshotIsCurrent()) return "conflict";
       const savedLocally = writeBrowserSnapshot(serialized);
       let savedOnDevice = false;
       try {
         savedOnDevice = device?.writeState(serialized) === true;
       } catch (_) {}
-      if (savedLocally || savedOnDevice) return true;
+      if (savedLocally || savedOnDevice) return "full";
       const snapshot = JSON.parse(serialized);
-      if (snapshot.mistakes.length <= MISTAKE_FALLBACK_LIMIT) return false;
+      if (snapshot.mistakes.length <= MISTAKE_FALLBACK_LIMIT) return "failed";
       const retained = new Set(snapshot.mistakes.slice().sort((a, b) => b.ts - a.ts).slice(0, MISTAKE_FALLBACK_LIMIT));
       const mistakes = snapshot.mistakes.filter(entry => retained.has(entry));
-      return writeBrowserSnapshot(JSON.stringify({ ...snapshot, mistakes }));
+      return writeBrowserSnapshot(JSON.stringify({ ...snapshot, mistakes })) ? "partial" : "failed";
+    }
+
+    function reportPracticeSave(result) {
+      if (result === "conflict") return;
+      const notice = document.getElementById("practiceSaveStatus");
+      const text = result === "failed"
+        ? "Practice could not be saved."
+        : result === "partial"
+          ? `Only the newest ${MISTAKE_FALLBACK_LIMIT} mistakes were saved.`
+          : "";
+      if (notice.textContent === text) return;
+      notice.textContent = text;
+      const detail = document.getElementById("settingsPracticeSaveStatus");
+      detail.textContent = text ? text + " Keep the trainer open to retain the rest of this session." : "";
     }
 
     function queueBrowserSave(serialized) {
-      const locks = window.navigator?.locks;
-      if (!locks) {
-        if (persistSnapshot(serialized)) clearPendingBrowserSave();
-        return;
-      }
       if (!browserSnapshotIsCurrent()) return;
       pendingBrowserSnapshot = serialized;
-      try {
-        window.sessionStorage?.setItem(PENDING_BROWSER_SAVE, JSON.stringify({ base: lastBrowserSnapshot, snapshot: serialized }));
-      } catch (_) {}
+      writePendingBrowserSave(serialized);
       if (browserWriteScheduled) return;
       browserWriteScheduled = true;
       const write = () => {
         browserWriteScheduled = false;
         const pending = pendingBrowserSnapshot;
         pendingBrowserSnapshot = null;
-        if (pending && (persistSnapshot(pending) || saveConflictDetected)) clearPendingBrowserSave();
+        if (!pending) return;
+        const result = persistSnapshot(pending);
+        if (result === "full" || result === "conflict") clearPendingBrowserSave();
+        if (result === "partial") writePendingBrowserSave(pending);
+        reportPracticeSave(result);
       };
-      locks.request(STORAGE_KEY, write).catch(write);
+      const locks = window.navigator?.locks;
+      if (locks) locks.request(STORAGE_KEY, write).catch(write);
+      else write();
     }
 
     function saveState() {
@@ -3699,7 +3747,7 @@
       const quizCheckpoint = captureQuizCheckpoint() ?? appState.quizCheckpoint ?? null;
       const snapshot = { ...appState, saveRevision, quizCheckpoint };
       const serialized = JSON.stringify(snapshot);
-      if (window.VpTrainerDevice) persistSnapshot(serialized);
+      if (window.VpTrainerDevice) reportPracticeSave(persistSnapshot(serialized));
       else queueBrowserSave(serialized);
     }
 
@@ -4063,7 +4111,7 @@
       if (!drag.horizontal) return;
       if (released && drag.previewMask !== heldMask) {
         heldMask = drag.previewMask;
-        saveQuizCheckpoint();
+        saveActiveHand();
       }
       renderCards(0);
     }
@@ -4412,12 +4460,14 @@
       if (!Number.isFinite(denom) || denom <= 0 || denom > 10000) denom = appState.denom;
       appState.denom = denom;
       currentEval = null;
+      if (wagerChanged && appState.mode === "trainer") {
+        appState.trainerCheckpoint = checked || (payoutBasisChanged && currentDrill?.entryId)
+          ? null : captureTrainerCheckpoint();
+      }
       saveState();
       renderGameMeta();
-      if (payoutBasisChanged) {
-        renderStats();
-        if (appState.mode === "quiz" && quizView === "menu") renderQuizMenu();
-      }
+      if (payoutBasisChanged) renderStats();
+      if (wagerChanged && appState.mode === "quiz" && quizView === "menu") renderQuizMenu();
       if (appState.mode === "checker") {
         evaluateCheckerHand();
       } else if (payoutBasisChanged && (appState.mode === "replay" || currentDrill?.entryId)) {
@@ -4760,12 +4810,26 @@
       playSound("click");
       renderCards(0);
       syncEvPanel();
-      saveQuizCheckpoint();
+      saveActiveHand();
     }
 
-    function quizScoreKey(gameId, pack, legacy = false) {
+    function quizScoreKey(gameId, pack, coins) {
+      const payouts = vecForBet(PAYTABLE_MAP[gameId], coins).join(",");
+      return `${gameId}::${pack.id}::${pack.total}::${coins}::${payouts}`;
+    }
+
+    function legacyQuizScoreKey(gameId, pack, original = false) {
       const key = `${gameId}::${pack.id}`;
-      return pack.originalTotal && !legacy ? `${key}::${pack.total}` : key;
+      return pack.originalTotal && !original ? `${key}::${pack.total}` : key;
+    }
+
+    function currentQuizBest(gameId, pack, coins) {
+      const scored = appState.quizScores[quizScoreKey(gameId, pack, coins)];
+      // Royal has a single six-coin schedule. Plain and Custom legacy
+      // entries report a historical best without identifying the wager.
+      const earlierRoyal = gameId === "stp_jacks" ? appState.quizScores[legacyQuizScoreKey(gameId, pack)] : undefined;
+      if (typeof scored !== "number") return earlierRoyal;
+      return Math.max(scored, earlierRoyal ?? 0);
     }
 
     function renderRoyalRules() {
@@ -4872,6 +4936,9 @@
       const paused = appState.quizCheckpoint;
       const pausedTitle = paused?.packId === "cross" ? "Cross Trainer" : QUIZ_PACKS.find(pack => pack.id === paused?.packId)?.title;
       if (pausedTitle) {
+        const custom = savedQuizCustomSchedule(paused);
+        const reapplyCustom = custom && (!sameCustomSchedule(custom) ||
+          paused.gameId !== appState.gameId || paused.coins !== appState.coins);
         const pausedGame = PAYTABLE_MAP[paused.gameId]?.shortLabel;
         const savedWager = pausedGame && Number.isInteger(paused.coins)
           ? ` · ${pausedGame}, ${paused.coins} ${paused.coins === 1 ? "coin" : "coins"}`
@@ -4881,9 +4948,10 @@
         resume.className = "quiz-card resume-quiz";
         resume.innerHTML = `<div><div class="quiz-card-title">Resume ${pausedTitle}</div><div class="quiz-card-sub"></div></div>`;
         const detail = resume.querySelector(".quiz-card-sub");
-        detail.textContent = "Continue from your saved hand" + savedWager;
+        detail.textContent = "Continue from your saved hand" + savedWager +
+          (reapplyCustom ? " · Restores the saved Custom paytable and wager" : "");
         resume.addEventListener("click", () => {
-          if (restoreQuizCheckpoint(paused)) {
+          if (resumeQuizCheckpoint(paused, reapplyCustom ? custom : null)) {
             saveState();
             focusQuizView(el.quizRunTitle);
           } else {
@@ -4914,7 +4982,8 @@
           btn.type = "button";
           btn.className = "quiz-card";
           const gameId = pack.section === "stp" ? "stp_jacks" : appState.gameId;
-          const best = appState.quizScores[quizScoreKey(gameId, pack)];
+          const coins = pack.section === "stp" ? 6 : appState.coins;
+          const best = currentQuizBest(gameId, pack, coins);
           const isPerfected = pack.total > 0 && typeof best === "number" && best >= pack.total;
           if (isPerfected) btn.classList.add("perfected");
 
@@ -4927,8 +4996,12 @@
               ? `${pack.total / 2} pairs · Answer both before the reveal`
               : `${pack.total} hands · ${QUIZ_CHALLENGE_COUNT} challenge hands`;
             if (typeof best === "number") subTxt += ` · Best: ${best}/${pack.total}`;
+            const earlierBest = appState.quizScores[legacyQuizScoreKey(gameId, pack)];
+            if (gameId !== "stp_jacks" && typeof earlierBest === "number") {
+              subTxt += ` · Earlier best: ${earlierBest}/${pack.total} (wager unrecorded)`;
+            }
             if (pack.originalTotal) {
-              const previousBest = appState.quizScores[quizScoreKey(gameId, pack, true)];
+              const previousBest = appState.quizScores[legacyQuizScoreKey(gameId, pack, true)];
               if (typeof previousBest === "number") subTxt += ` · Previous best: ${previousBest}/${pack.originalTotal}`;
             }
           }
@@ -5160,8 +5233,8 @@
       quizView = "done";
       playSound("finish");
       const pack = activeQuizPack;
-      const key = quizScoreKey(appState.gameId, pack);
-      const prev = typeof appState.quizScores[key] === "number" ? appState.quizScores[key] : -1;
+      const key = quizScoreKey(appState.gameId, pack, appState.coins);
+      const prev = currentQuizBest(appState.gameId, pack, appState.coins) ?? -1;
       const isNewBest = quizRunCorrect > 0 && quizRunCorrect > prev;
       if (quizRunCorrect > prev) {
         appState.quizScores[key] = quizRunCorrect;
@@ -5190,9 +5263,11 @@
 
     function captureQuizCheckpoint() {
       if (!quizWagerLocked() || !activeQuizPack || !isValidHand(currentHand)) return null;
+      const usesCustom = appState.gameId === "custom" || (crossActive && crossKnownId === "custom");
       return {
         version: 1, packId: activeQuizPack.id, gameId: appState.gameId, coins: appState.coins,
         payoutBasis: mistakePayoutBasis(),
+        customSchedule: usesCustom ? { stp: appState.customStp, pay: { ...appState.customPay } } : undefined,
         handIndex: quizRunHandIdx, correct: quizRunCorrect, evLost: quizRunEvLost,
         hand: currentHand.slice(), heldMask, checked, queue: quizQueue.slice(), seen: [...quizSeenHands], drill: currentDrill,
         pairs: activeQuizPack.paired ? quizPairRun.map(pair => pair.deal) : null,
@@ -5208,8 +5283,107 @@
       if (checkpoint) appState.quizCheckpoint = { ...checkpoint, paused: true };
     }
 
-    function saveQuizCheckpoint() {
-      if (quizWagerLocked()) saveState();
+    function captureTrainerCheckpoint() {
+      if (!isValidHand(currentHand)) return null;
+      return {
+        version: 1, gameId: appState.gameId, coins: appState.coins, payoutBasis: mistakePayoutBasis(),
+        hand: currentHand, heldMask, checked, drill: currentDrill
+      };
+    }
+
+    function saveActiveHand() {
+      if (appState.mode === "trainer") {
+        appState.trainerCheckpoint = captureTrainerCheckpoint();
+        saveState();
+      } else if (quizWagerLocked()) {
+        saveState();
+      }
+    }
+
+    function restoreTrainerCheckpoint(saved) {
+      if (appState.mode !== "trainer" || saved?.version !== 1 || saved.gameId !== appState.gameId ||
+          saved.coins !== appState.coins || saved.payoutBasis !== mistakePayoutBasis() ||
+          !isValidHand(saved.hand) || !isIndex(saved.heldMask, 32) || typeof saved.checked !== "boolean") return false;
+      currentHand = saved.hand;
+      heldMask = saved.heldMask;
+      checked = saved.checked;
+      const drill = saved.drill;
+      if (drill && ["uniform", "retest", "similar", "neartie"].includes(drill.kind)) {
+        currentDrill = { kind: drill.kind, entryId: typeof drill.entryId === "string" && drill.entryId.length <= 128 ? drill.entryId : null };
+      }
+      updateModeVisibility();
+      if (checked) {
+        renderHandGrade(gradeHold(currentHand, heldMask, ensureEvaluated()), "");
+      } else {
+        renderCards(0);
+        setIdleVerdict();
+      }
+      updateCheckButton();
+      syncEvPanel();
+      scheduleDrillPrefill();
+      return true;
+    }
+
+    function usesCustomQuizTable(saved) {
+      return saved?.gameId === "custom" || (saved?.packId === "cross" && saved.cross?.reference === "custom");
+    }
+
+    function sameCustomSchedule({ pay, stp }) {
+      return stp === appState.customStp && Object.keys(DEFAULT_CUSTOM_PAY).every(k => pay[k] === appState.customPay[k]);
+    }
+
+    function customQuizBasis({ pay, stp }, coins) {
+      return vecForBet({ id: "custom", stp, pay, vec: payVector(pay) }, coins).join(",");
+    }
+
+    function savedQuizCustomSchedule(saved) {
+      if (!usesCustomQuizTable(saved)) return null;
+      const schedule = saved.customSchedule;
+      if (typeof schedule?.stp !== "boolean" || !schedule.pay) return null;
+      const pay = {};
+      for (const key of Object.keys(DEFAULT_CUSTOM_PAY)) {
+        const value = schedule.pay[key];
+        if (!Number.isFinite(value) || value < 0 || value > 100000) return null;
+        pay[key] = value;
+      }
+      const table = { stp: schedule.stp, pay };
+      const target = saved.gameId === "custom";
+      const coins = target ? saved.coins : table.stp ? 6 : 5;
+      if (!Number.isInteger(coins) || (table.stp ? coins !== 6 : coins < 1 || coins > 5)) return null;
+      const basis = target ? saved.payoutBasis : saved.cross.referenceBasis;
+      return basis === customQuizBasis(table, coins) ? table : null;
+    }
+
+    function resumeQuizCheckpoint(saved, custom) {
+      if (!custom) return restoreQuizCheckpoint(saved);
+      if (!PAYTABLES.some(table => table.id === saved.gameId && (!table.hidden || table.id === "custom"))) return false;
+      const before = { gameId: appState.gameId, coins: appState.coins,
+        customPay: appState.customPay, customStp: appState.customStp };
+      Object.assign(appState, { gameId: saved.gameId, coins: saved.coins, customPay: custom.pay, customStp: custom.stp });
+      syncCustomPaytable(custom.pay, custom.stp);
+      if (!restoreQuizCheckpoint(saved)) {
+        Object.assign(appState, before);
+        syncCustomPaytable(before.customPay, before.customStp);
+        return false;
+      }
+      drillQueue.length = 0;
+      pendingCustomStp = appState.customStp;
+      populateCustomPtInputs();
+      el.customPtSavedMsg.textContent = "";
+      renderGameMeta();
+      el.gameSelect.value = appState.gameId;
+      renderStats();
+      return true;
+    }
+
+    function customEditWouldStrandQuiz(saved, changed) {
+      if (!usesCustomQuizTable(saved) || savedQuizCustomSchedule(saved) || sameCustomSchedule(changed)) return false;
+      const target = saved.gameId === "custom";
+      const previousBasis = target ? saved.payoutBasis : saved.cross.referenceBasis;
+      const coins = target ? saved.coins : changed.stp ? 6 : 5;
+      const originalStp = target ? saved.coins === 6 : appState.customStp;
+      return changed.stp !== originalStp || typeof previousBasis !== "string" ||
+        customQuizBasis(changed, coins) !== previousBasis;
     }
 
     function isIndex(value, end) {
@@ -5594,7 +5768,6 @@
       appState.recentTrainerHands.push(item.hand);
       if (appState.recentTrainerHands.length > TRAINER_HISTORY_LIMIT) appState.recentTrainerHands.shift();
       currentDrill = { kind: item.kind, entryId: item.entryId };
-      saveState();
       scheduleDrillPrefill();
       return item.hand;
     }
@@ -6037,7 +6210,7 @@
       }
       updateCheckButton();
       syncEvPanel();
-      saveQuizCheckpoint();
+      saveActiveHand();
     }
 
     function gradeHold(hand, mask, evaluation) {
@@ -6081,6 +6254,7 @@
     }
 
     function refreshAfterGrade() {
+      if (appState.mode === "trainer") appState.trainerCheckpoint = captureTrainerCheckpoint();
       saveState();
       renderStats();
       renderMistakeLog();
@@ -6175,7 +6349,7 @@
         renderLockedPairHand();
         updateCheckButton();
         syncEvPanel();
-        saveQuizCheckpoint();
+        saveActiveHand();
         checkingLock = false;
         return;
       }
@@ -6387,6 +6561,7 @@
     el.replayChangeWager.addEventListener("click", () => setSettingsOpen(true));
 
     el.copyPresetBtn.addEventListener("click", () => {
+      cancelArmedConfirm();
       const src = pendingCustomStp ? PAYTABLE_MAP["stp_jacks"].pay : PAYTABLE_MAP["job_9_5"].pay;
       const mult = pendingCustomStp ? 5 : 1;
       for (const k of Object.keys(el.ptInputs)) {
@@ -6409,6 +6584,7 @@
     });
     el.customPtBox.addEventListener("input", event => {
       if (event.target.matches("input")) {
+        cancelArmedConfirm();
         el.customPtSavedMsg.textContent = "Unsaved changes. Tap Save & Apply to use them.";
       }
     });
@@ -6416,6 +6592,7 @@
       customTypeSelectEl.addEventListener("change", () => {
         const toStp = customTypeSelectEl.value === "stp";
         if (toStp === pendingCustomStp) return;
+        cancelArmedConfirm();
         // Preserve unapplied edits: rescale typed field values between
         // per-coin (plain) and machine totals at 6-coin bet (STP, x5).
         for (const k of Object.keys(el.ptInputs)) {
@@ -6451,6 +6628,9 @@
     function refreshAfterPaytableChange() {
       drillQueue.length = 0;
       currentEval = null;
+      if (appState.mode === "trainer") {
+        appState.trainerCheckpoint = checked || currentDrill?.entryId ? null : captureTrainerCheckpoint();
+      }
       saveState();
       renderGameMeta();
       renderStats();
@@ -6505,15 +6685,27 @@
           return;
         }
       }
-      cancelArmedConfirm();
-      appState.customPay = newPay;
-      appState.customStp = pendingCustomStp;
-      syncCustomPaytable(newPay, appState.customStp);
-      appState.gameId = "custom";
-      if (appState.customStp) appState.coins = 6;
-      else if (appState.coins > 5) appState.coins = 5;
-      refreshAfterPaytableChange();
-      el.customPtSavedMsg.textContent = "Saved & applied!";
+      const revised = { pay: newPay, stp: pendingCustomStp };
+      const apply = () => {
+        appState.customPay = revised.pay;
+        appState.customStp = revised.stp;
+        syncCustomPaytable(revised.pay, revised.stp);
+        appState.gameId = "custom";
+        if (revised.stp) appState.coins = 6;
+        else if (appState.coins > 5) appState.coins = 5;
+        refreshAfterPaytableChange();
+        el.customPtSavedMsg.textContent = "Paytable applied.";
+      };
+      if (customEditWouldStrandQuiz(appState.quizCheckpoint, revised)) {
+        el.customPtSavedMsg.textContent = "Applying these pays will discard your older saved quiz. Confirm to apply.";
+        armConfirm(el.applyCustomPtBtn, () => {
+          appState.quizCheckpoint = null;
+          apply();
+        });
+      } else {
+        cancelArmedConfirm();
+        apply();
+      }
     });
 
     const settingsBackdrop = document.getElementById("settingsBackdrop");
@@ -6717,7 +6909,7 @@
 
     // Keyboard shortcuts (Space/Enter = Check/Next, 1-5 = Toggle Hold, E = EVs, B = Bet)
     document.addEventListener("keydown", (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (saveConflictDetected) {
         if (e.key === "Tab") e.preventDefault();
         return;
@@ -6735,6 +6927,7 @@
         if (!e.repeat && e.key.toLowerCase() === "e") toggleEvPanel();
         return;
       }
+      if (e.target.closest?.("#holdExplanation, #pairReview")) return;
       if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
       const quizNoHand = appState.mode === "quiz" && quizView !== "run";
       if (quizNoHand) return;
@@ -6762,7 +6955,8 @@
     renderModeTabs();
     renderStats();
     renderMistakeLog();
-    if (appState.quizCheckpoint?.paused || !restoreQuizCheckpoint(appState.quizCheckpoint)) dealNewHand();
+    if (!restoreTrainerCheckpoint(appState.trainerCheckpoint) &&
+        (appState.quizCheckpoint?.paused || !restoreQuizCheckpoint(appState.quizCheckpoint))) dealNewHand();
     if (pendingBrowserSnapshot && !browserWriteScheduled) queueBrowserSave(pendingBrowserSnapshot);
 
     // Run automated verification of all 21 known-answer test vectors (incl. STP flips)
