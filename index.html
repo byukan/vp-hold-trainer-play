@@ -3514,17 +3514,20 @@
         `<div class="card-face"><img class="card-img" alt="" draggable="false"></div>` +
         `<span class="best-tag">BEST</span>`;
       btn.addEventListener("click", (e) => {
-        if (e.detail > 0 && suppressCardClick) return;
+        // The pointer handlers already process physical taps. Keep button
+        // activation for the keyboard and for removing cards in Checker.
+        if (appState.mode !== "checker" && (e.detail !== 0 || e.pointerType)) return;
         toggleCardHold(i);
       });
       el.cardsGrid.appendChild(btn);
       cardSlots.push(btn);
     }
 
-    // Vertical page gestures stay native. Card taps use the button's click,
-    // while a horizontal drag previews the batch and commits it on release.
+    // Vertical page gestures stay native. Track each contact because browsers
+    // can omit click events when two fingers touch the screen together.
+    const CARD_TAP_SLOP = 8;
+    const cardPointers = new Map();
     let cardDrag = null;
-    let suppressCardClick = false;
 
     function cardIndexAtPoint(clientX, clientY) {
       const node = document.elementFromPoint(clientX, clientY);
@@ -3536,16 +3539,20 @@
     }
 
     el.cardsGrid.addEventListener("pointerdown", (e) => {
-      endCardDrag();
-      if (!e.isPrimary) return;
-      suppressCardClick = false;
       if (appState.mode === "checker" || checked || currentHand.length !== 5 || e.button !== 0) return;
       const idx = cardIndexAtPoint(e.clientX, e.clientY);
       if (idx === -1) return;
+      const pointer = { x: e.clientX, y: e.clientY, index: idx, hand: currentHand, moved: false };
+      cardPointers.set(e.pointerId, pointer);
       if (appState.soundOn) ensureAudio();
+      if (cardPointers.size !== 1) {
+        finishCardDrag();
+        return;
+      }
+      if (!e.isPrimary) return;
       cardDrag = {
-        pointerId: e.pointerId, x: e.clientX, y: e.clientY, index: idx,
-        hand: currentHand, previewMask: heldMask, holdOn: (heldMask & (1 << idx)) === 0,
+        pointerId: e.pointerId, ...pointer,
+        previewMask: heldMask, holdOn: (heldMask & (1 << idx)) === 0,
         horizontal: false, ticks: []
       };
     });
@@ -3582,8 +3589,7 @@
       if (!drag.horizontal) {
         const dx = Math.abs(e.clientX - drag.x);
         const dy = Math.abs(e.clientY - drag.y);
-        if (Math.max(dx, dy) < 8) return true;
-        suppressCardClick = true;
+        if (Math.max(dx, dy) < CARD_TAP_SLOP) return true;
         if (dy >= dx) return false;
         drag.horizontal = true;
       }
@@ -3602,16 +3608,25 @@
       return true;
     }
 
+    function crossedTapSlop(pointer, e) {
+      return Math.max(Math.abs(e.clientX - pointer.x), Math.abs(e.clientY - pointer.y)) >= CARD_TAP_SLOP;
+    }
+
     window.addEventListener("pointermove", (e) => {
-      if (!cardDrag || e.pointerId !== cardDrag.pointerId) return;
-      if ((e.pointerType === "mouse" && e.buttons === 0) || checked || currentHand !== cardDrag.hand ||
-          !previewCardDrag(cardDrag, e, true)) {
-        endCardDrag();
+      const pointer = cardPointers.get(e.pointerId);
+      if (!pointer) return;
+      if ((e.pointerType === "mouse" && e.buttons === 0) || checked || currentHand !== pointer.hand) {
+        finishCardPointer(e);
+        return;
+      }
+      if (crossedTapSlop(pointer, e)) pointer.moved = true;
+      if (cardDrag?.pointerId === e.pointerId && !previewCardDrag(cardDrag, e, true)) {
+        finishCardDrag();
       }
     });
 
-    function endCardDrag(e) {
-      if (!cardDrag || (e && e.pointerId !== cardDrag.pointerId)) return;
+    function finishCardDrag(e) {
+      if (!cardDrag) return;
       const drag = cardDrag;
       cardDrag = null;
       stopPendingCardDragTicks(drag);
@@ -3626,8 +3641,24 @@
       }
       renderCards(0);
     }
-    window.addEventListener("pointerup", endCardDrag);
-    window.addEventListener("pointercancel", endCardDrag);
+
+    function finishCardPointer(e) {
+      const pointer = cardPointers.get(e.pointerId);
+      if (!pointer) return;
+      cardPointers.delete(e.pointerId);
+      if (cardDrag?.pointerId === e.pointerId) finishCardDrag(e);
+      if (e.type !== "pointerup" || checked || currentHand !== pointer.hand || pointer.moved ||
+          crossedTapSlop(pointer, e) || cardIndexAtPoint(e.clientX, e.clientY) !== pointer.index) return;
+      applyCardHold(pointer.index);
+    }
+
+    function endCardDrag() {
+      cardPointers.clear();
+      finishCardDrag();
+    }
+
+    window.addEventListener("pointerup", finishCardPointer);
+    window.addEventListener("pointercancel", finishCardPointer);
     window.addEventListener("blur", () => endCardDrag());
 
     const CHECKER_SUIT_ORDER = [3, 2, 0, 1];
@@ -4250,6 +4281,10 @@
       }
       if (checked || currentHand.length !== 5) return;
       endCardDrag();
+      applyCardHold(idx);
+    }
+
+    function applyCardHold(idx) {
       heldMask ^= (1 << idx);
       playSound("click");
       renderCards(0);
