@@ -1567,6 +1567,50 @@
     .verdict.correct .verdict-title { color: var(--ok) !important; }
     .verdict.close .verdict-title, .verdict.checker .verdict-title { color: var(--gold) !important; }
     .verdict-title { font-size: 14px; line-height: 1.2; }
+    .graded-verdict-heading {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+      gap: 8px;
+      flex: none;
+    }
+    .graded-verdict-heading .verdict-title {
+      align-self: center;
+      flex-wrap: wrap;
+      gap: 2px 8px;
+      white-space: normal;
+    }
+    .graded-verdict-heading .verdict-title > span + span {
+      max-width: 100%;
+      overflow-wrap: anywhere;
+    }
+    .pair-verdict-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex: none;
+    }
+    .pair-verdict-actions .hint-summary { align-self: center; }
+    .show-hold-evs {
+      min-height: 32px;
+      padding: 3px 8px;
+      border: 1px solid #ffde95;
+      border-radius: 7px;
+      background: #ffce67;
+      color: var(--ink);
+      font: 800 12px/1.15 var(--font);
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .show-hold-evs:focus-visible { outline: 2px solid #fff4db; outline-offset: 2px; }
+    @media (max-width: 359px) {
+      .graded-verdict-heading .verdict-title { font-size: 12px; letter-spacing: .02em; }
+    }
+    @media (max-width: 600px) and (max-height: 535px) {
+      .show-hold-evs { min-height: 28px; }
+      .pair-verdict-actions .show-hold-evs { min-height: 24px; }
+    }
     .verdict.checker .verdict-title > span,
     .verdict-detail:has(.hold-card-label) { white-space: normal; }
     .verdict-idle {
@@ -4266,6 +4310,14 @@
       const payoutCredits = evPayoutCredits(bestEv);
       return `<div class="verdict-detail" data-best-payout="${payoutCredits}">${bestEvText(payoutCredits)}</div>`;
     }
+    const SHOW_HOLD_EVS_BUTTON =
+      `<button type="button" class="show-hold-evs" data-show-hold-evs aria-haspopup="dialog" aria-controls="evPanel">Show EVs</button>`;
+    function gradedVerdictHeading(title, detail = "") {
+      return `<div class="graded-verdict-heading">` +
+        `<div class="verdict-title"><span>${title}</span>${detail ? `<span>${detail}</span>` : ""}</div>` +
+        SHOW_HOLD_EVS_BUTTON +
+        `</div>`;
+    }
     function evText(ev, isLoss = false) {
       const credits = evPayoutCredits(ev);
       const dollars = credits * appState.denom;
@@ -4757,7 +4809,7 @@
       renderCards(tiedRows.reduce((m, r) => m | r.mask, 0));
       el.verdictBox.className = "verdict checker";
       el.verdictBox.innerHTML =
-        `<div class="verdict-title"><span>Best: ${bestHoldTxt}</span></div>` +
+        gradedVerdictHeading(`Best: ${bestHoldTxt}`) +
         bestEvDetail(bestEv) +
         renderMemoryHint(memoryHintForHand(checkerHand, results, tiedRows.length)) + tieNote;
       syncEvPanel();
@@ -6320,7 +6372,8 @@
       el.verdictBox.className = score === 2 ? "verdict correct" : score === 0 ? "verdict mistake" : "verdict checker";
       el.verdictBox.innerHTML = `<div class="verdict-title"><span>Pair result</span><span>${score}/2 correct</span></div>` +
         `<div class="verdict-detail">A ${result(a)} · B ${result(b)}</div>` +
-        `<button type="button" class="hint-summary" data-review="pairReview" aria-controls="pairReview">Review pair EVs</button>`;
+        `<div class="pair-verdict-actions"><button type="button" class="hint-summary" data-review="pairReview" aria-controls="pairReview">Review pair EVs</button>` +
+        SHOW_HOLD_EVS_BUTTON + `</div>`;
       el.pairReview.innerHTML = `<div class="ev-heading"><h2 tabindex="-1">Pair comparison</h2>` +
         `<button type="button" class="btn-sm" data-return-review>Back to hand</button></div><p class="pair-hint">${explanation}</p>` +
         `<p class="pair-hint"><strong>Remember</strong> ${rule}</p>` +
@@ -6452,7 +6505,7 @@
       if (correct) {
         el.verdictBox.className = "verdict correct";
         el.verdictBox.innerHTML =
-          `<div class="verdict-title"><span>Correct</span></div>` +
+          gradedVerdictHeading("Correct") +
           bestEvDetail(bestEv) +
           memoryHint +
           `<div class="verdict-detail">${tiedRows.length > 1 ? "Best holds: " + bestHoldTxt : userHoldTxt}</div>` +
@@ -6463,7 +6516,7 @@
         const wrongHold = heldMask & ~tiedUnionMask;
         el.verdictBox.className = close ? "verdict close" : "verdict mistake";
         el.verdictBox.innerHTML =
-          `<div class="verdict-title"><span>${title}</span><span>-${evPerWageredCoin(cost).toFixed(4)}/coin</span></div>` +
+          gradedVerdictHeading(title, `-${evPerWageredCoin(cost).toFixed(4)}/coin`) +
           bestEvDetail(bestEv) +
           memoryHint +
           costDetail(cost) +
@@ -6492,6 +6545,11 @@
     let reviewReturnFocus = null;
     let reviewReturnScroll = 0;
     el.verdictBox.addEventListener("click", event => {
+      const showEvs = event.target.closest("[data-show-hold-evs]");
+      if (showEvs) {
+        if (!paysOpen && currentHand.length === 5 && evUnlocked()) toggleEvPanel(showEvs);
+        return;
+      }
       const opener = event.target.closest("[data-review]");
       const panel = opener && document.getElementById(opener.dataset.review);
       if (!panel || panel.hidden) return;
