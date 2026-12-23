@@ -1508,8 +1508,6 @@
       font-style: normal;
       letter-spacing: .11em;
     }
-    .verdict-idle.dealt-winner { color: var(--gold); text-transform: uppercase; }
-    .verdict-idle.dealt-prompt { font-size: clamp(11px, 3vw, 13px); letter-spacing: .06em; }
     .verdict-detail { color: var(--muted); font-family: var(--font); }
     .verdict-detail[data-best-payout] { color: var(--text); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
     .hint-line { height: auto; min-height: 0; overflow: visible; font-size: 11px; line-height: 1.25; }
@@ -1537,9 +1535,22 @@
     }
 
     .table-area {
-      padding: 22px 1px 14px;
+      position: relative;
+      padding: 42px 1px 14px;
       background: transparent;
       border: none;
+    }
+    .dealt-winner {
+      position: absolute;
+      inset: 0 1px auto;
+      color: var(--gold);
+      font-size: clamp(13px, 3.8vw, 16px);
+      font-weight: 900;
+      line-height: 18px;
+      letter-spacing: .08em;
+      text-align: center;
+      text-transform: uppercase;
+      pointer-events: none;
     }
     .cards-grid { gap: clamp(5px, 1.8vw, 9px); }
     .card-face {
@@ -1984,6 +1995,7 @@
     </section>
 
       <div class="table-area" id="tableArea">
+        <div class="dealt-winner" id="dealtWinner" role="status"></div>
         <div class="cards-grid" id="cardsGrid" role="group" aria-label="Dealt 5-card hand"></div>
       </div>
 
@@ -3373,6 +3385,7 @@
       statMistakes: document.getElementById("statMistakes"),
       statEvLost: document.getElementById("statEvLost"),
       tableArea: document.getElementById("tableArea"),
+      dealtWinner: document.getElementById("dealtWinner"),
       cardsGrid: document.getElementById("cardsGrid"),
       replayEmptyState: document.getElementById("replayEmptyState"),
       verdictBox: document.getElementById("verdictBox"),
@@ -3481,7 +3494,11 @@
       if (!appState.soundOn) return;
       try {
         if (kind === "correct") { playTone(880, 0, 0.14, "sine", 0.16); playTone(1318.5, 0.11, 0.22, "sine", 0.16); }
-        else if (kind === "dealtWin") { playTone(1046.5, 0, 0.22, "sine", 0.085); playTone(2093, 0, 0.085, "sine", 0.025); }
+        else if (kind === "dealtWin") {
+          playTone(783.99, 0, 0.17, "sine", 0.064);
+          playTone(1174.66, 0.055, 0.23, "sine", 0.070);
+          playTone(2349.32, 0.055, 0.10, "sine", 0.016);
+        }
         else if (kind === "close") { playTone(523.25, 0, 0.18, "sine", 0.14); }
         else if (kind === "wrong") { playTone(160, 0, 0.32, "sawtooth", 0.12, 85); }
         else if (kind === "deal") { playTone(1500, 0, 0.045, "square", 0.05); playTone(1100, 0.06, 0.045, "square", 0.05); }
@@ -4036,6 +4053,7 @@
     }
 
     function renderCards(bestHighlightMask, wrongHighlightMask, closeHighlightMask) {
+      if (checked || appState.mode === "checker") el.dealtWinner.textContent = "";
       const hl = typeof bestHighlightMask === "number" ? bestHighlightMask : 0;
       const wrongHl = typeof wrongHighlightMask === "number" ? wrongHighlightMask : 0;
       const closeHl = typeof closeHighlightMask === "number" ? closeHighlightMask : 0;
@@ -4106,9 +4124,8 @@
         ? `Hand ${firstPairHand() ? "A" : "B"}`
         : "SELECT CARDS TO HOLD";
       const winner = dealtWinningName();
-      el.verdictBox.innerHTML = winner
-        ? `<div class="verdict-idle dealt-winner">${winner}</div><div class="verdict-idle dealt-prompt">${prompt}</div>`
-        : `<div class="verdict-idle">${prompt}</div>`;
+      el.dealtWinner.textContent = winner;
+      el.verdictBox.innerHTML = `<div class="verdict-idle">${prompt}</div>`;
       return Boolean(winner);
     }
 
@@ -5659,6 +5676,7 @@
     }
 
     function renderLockedPairHand() {
+      el.dealtWinner.textContent = "";
       el.verdictBox.className = "verdict";
       el.verdictBox.innerHTML = `<div class="verdict-idle">Hand A locked</div><div class="verdict-detail">Results after Hand B</div>`;
     }
