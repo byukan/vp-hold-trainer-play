@@ -5870,10 +5870,10 @@
       el.verdictBox.className = score === 2 ? "verdict correct" : score === 0 ? "verdict mistake" : "verdict checker";
       el.verdictBox.innerHTML = `<div class="verdict-title"><span>Pair result</span><span>${score}/2 correct</span></div>` +
         `<div class="verdict-detail">A ${result(a)} · B ${result(b)}</div>` +
-        `<div class="pair-hint"><strong>Remember</strong> ${rule}</div>` +
         `<button type="button" class="hint-summary" data-review="pairReview" aria-controls="pairReview">Review pair EVs</button>`;
       el.pairReview.innerHTML = `<div class="ev-heading"><h2 tabindex="-1">Pair comparison</h2>` +
         `<button type="button" class="btn-sm" data-return-review>Back to hand</button></div><p class="pair-hint">${explanation}</p>` +
+        `<p class="pair-hint"><strong>Remember</strong> ${rule}</p>` +
         `<p>Expected payout in credits per six-coin hand</p>` +
         `<table><thead><tr><th scope="col">Hold</th><th scope="col">A · ${swapA}</th><th scope="col">B · ${swapB}</th></tr></thead><tbody>` +
         `<tr><th scope="row">${holdA}</th><td class="pair-win">${ev(a.bestRow)}<small>Best A</small></td><td>${ev(aOnB)}</td></tr>` +
