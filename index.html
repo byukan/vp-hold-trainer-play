@@ -1414,6 +1414,7 @@
     .machine-pays {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: minmax(0, 1fr);
       gap: 8px;
       height: 110px;
       flex: none;
@@ -1869,7 +1870,8 @@
         --cross-verdict-height: 122px;
         --play-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 6px));
       }
-      body.hand-in-play .machine-pays { height: 86px; }
+      body.hand-in-play .machine-pays { height: 88px; padding-top: 17px; }
+      body.hand-in-play :is(.mp-row, .mp-pay) { font-size: clamp(9px, 2.45vw, 10px); }
       body.hand-in-play .table-area { padding-bottom: 8px; }
       body.hand-in-play .machine-readout { min-height: 26px; }
     }
