@@ -1535,6 +1535,7 @@
       margin: 0;
       overscroll-behavior: contain;
     }
+    #evPanel .panel-body:has(.ev-view:not([hidden])) { padding: 0; }
     #evPanel .pay-marquee[hidden], .ev-view[hidden] { display: none !important; }
     .ev-table thead th { position: sticky; top: 0; z-index: 1; background: #1d407f; }
     .ev-table thead small { display: block; color: var(--muted); font-size: 9px; }
@@ -1843,9 +1844,37 @@
     .quiz-card-sub { font: 12px/1.3 var(--font); color: var(--muted); }
     .quiz-section-title { margin: 8px 0 0; }
     .quiz-card.resume-quiz { border-color: #e5ba6f; }
+    .quiz-replace {
+      padding: 12px;
+      border: 1px solid #e5ba6f;
+      border-radius: var(--radius);
+      background: #102755;
+    }
+    .quiz-replace p { margin: 0 0 8px; }
+    .quiz-replace button { min-height: 44px; }
     .empty-state { padding: 18px 12px; }
     .empty-state .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
     .empty-actions button { min-height: 44px; }
+    .save-conflict {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: #020911ce;
+    }
+    .save-conflict[hidden] { display: none; }
+    .save-conflict > div {
+      width: min(100%, 420px);
+      padding: 18px;
+      border: 1px solid #7192c5;
+      border-radius: 14px;
+      background: #112b61;
+    }
+    .save-conflict h2 { margin: 0; font: 700 22px/1.18 Georgia, serif; }
+    .save-conflict p { color: var(--muted); }
+    .save-conflict button { width: 100%; min-height: 44px; }
     .royal-rules {
       border: 1px solid #6f91b7;
       border-radius: var(--radius);
@@ -1976,6 +2005,89 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .quiz-menu > :not(.quiz-card), .quiz-menu > .resume-quiz { grid-column: 1 / -1; }
+    }
+    body.system-large-text .header {
+      height: auto;
+      min-height: var(--header-height);
+    }
+    body.system-large-text :is(.brand-title, .brand-sub, .mode-tab, .dealt-winner) {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    body.system-large-text .mode-tabs {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      height: auto;
+    }
+    body.system-large-text .mode-tab {
+      height: auto;
+      min-height: 48px;
+    }
+    body.system-large-text.hand-in-play #modePanel { min-block-size: 0; }
+    body.system-large-text .quiz-progress-bar { height: auto; min-height: 54px; flex-wrap: wrap; }
+    body.system-large-text .verdict {
+      height: 152px;
+      min-height: 152px;
+      max-height: 152px;
+    }
+    body.system-large-text .verdict:has(.verdict-title) {
+      justify-content: flex-start;
+      overflow-anchor: none;
+    }
+    body.system-large-text .verdict-title { flex-wrap: wrap; }
+    body.system-large-text .verdict-title, body.system-large-text .verdict-detail { white-space: normal; }
+    body.system-large-text .machine-pays { display: none; }
+    body.system-large-text.checker-mode .machine-paytable { display: none; }
+    body.system-large-text .machine-paytable-toggle {
+      position: relative;
+      width: 100%;
+      min-height: 48px;
+      align-items: center;
+      border-color: #7192d5a8;
+      font-size: 13px;
+      background: #0d2765;
+    }
+    body.system-large-text .table-area { padding-top: 58px; }
+    body.system-large-text.checker-mode .table-area { padding-top: 6px; }
+    body.system-large-text .dealt-winner { line-height: 1.16; }
+    body.system-large-text .hold-badge { font-size: calc(12px / var(--android-font-scale)); }
+    body.system-large-text .best-tag { font-size: calc(10px / var(--android-font-scale)); }
+    body.system-large-text .picker-rank { font-size: calc(13px / var(--android-font-scale)); }
+    body.system-large-text .deal-draw { height: auto; min-height: 52px; white-space: normal; }
+    body.system-large-text .controls { height: auto; }
+    body.system-large-text .settings-panel.open {
+      top: max(8px, env(safe-area-inset-top));
+      max-height: calc(100dvh - 16px);
+    }
+    body.system-large-text .settings-heading h2 { font-size: calc(28px / var(--android-font-scale)); }
+    body.system-large-text .settings-heading button {
+      flex: none;
+      width: max-content;
+      max-width: 100%;
+      padding-inline: 12px;
+      font-size: calc(18px / var(--android-font-scale));
+      white-space: normal;
+    }
+    body.system-large-text .settings-panel .custom-pt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    body.system-large-text .pay-marquee { grid-template-columns: minmax(0, 1fr); }
+    body.system-large-text #evPanel { max-height: calc(100dvh - 20px); }
+    body.system-large-text #evPanelTitle { font-size: calc(27px / var(--android-font-scale)); }
+    body.system-large-text #evPanelToggle { font-size: calc(18px / var(--android-font-scale)); }
+    body.system-large-text .ev-toolbar .btn-sm {
+      font-size: calc(16px / var(--android-font-scale));
+      padding-inline: 8px;
+    }
+    body.system-large-text .ev-table th { font-size: calc(16px / var(--android-font-scale)); }
+    body.system-large-text .ev-table th small {
+      font-size: calc(12px / var(--android-font-scale));
+      white-space: nowrap;
+    }
+    body.system-large-text #evPanel .panel-body { overflow-wrap: anywhere; }
+    body.system-large-text .ev-table td.num {
+      font-size: calc(16px / var(--android-font-scale));
+      white-space: nowrap;
+    }
+    body.system-large-text .ev-table td.num .ev-usd {
+      font-size: calc(13px / var(--android-font-scale));
     }
 </style>
 </head>
@@ -2208,7 +2320,7 @@
         <button type="button" id="evChangeGame" class="btn-sm">Change game</button>
       </div>
       <span id="evLockNote">EVs unlock after DRAW</span>
-      <div class="panel-body" id="evPanelBody">
+      <div class="panel-body" id="evPanelBody" tabindex="0" role="region" aria-label="Scrollable paytable and hold values">
         <section class="pay-marquee" id="payMarquee" role="table" aria-label="Paytable, 1 to 5 coins"></section>
         <div class="ev-view" id="evChartView" hidden>
         <table class="ev-table" id="evTable">
@@ -2232,6 +2344,13 @@
 
   </div>
 
+  <section class="save-conflict" id="saveConflict" role="alertdialog" aria-modal="true" aria-labelledby="saveConflictTitle" aria-describedby="saveConflictNote" hidden>
+    <div>
+      <h2 id="saveConflictTitle">Practice updated in another tab</h2>
+      <p id="saveConflictNote">Load the latest saved history and quiz progress to continue in this tab.</p>
+      <button type="button" class="btn btn-primary" id="reloadSavedPractice">Load latest save</button>
+    </div>
+  </section>
   <script>
   (function () {
     "use strict";
@@ -3333,7 +3452,11 @@
     // 5. PERSISTENCE (localStorage — stats segmented by game × mode)
     // =========================================================================
     function emptyStats() {
-      return { hands: 0, streak: 0, bestStreak: 0, mistakes: 0, evLost: 0 };
+      return { hands: 0, streak: 0, bestStreak: 0, mistakes: 0, evLost: 0, evLostPerCoin: 0 };
+    }
+
+    function savedPerCoinScale(gameId, customStp) {
+      return STP_IDS[gameId] || (gameId === "custom" && customStp) ? 5 / 6 : 1;
     }
 
     const DEFAULT_CUSTOM_PAY = { rf: 800, sf: 50, qA: 25, q24: 25, q5K: 25, fh: 9, fl: 5, st: 4, tr: 3, tp: 2, jb: 1 };
@@ -3362,6 +3485,38 @@
     }
 
     let saveRevision = 0;
+    let lastBrowserSnapshot;
+    let saveConflictDetected = false;
+    const PENDING_BROWSER_SAVE = STORAGE_KEY + "_pending";
+    let pendingBrowserSnapshot = null;
+    let browserWriteScheduled = false;
+
+    function readBrowserSnapshot() {
+      try { return localStorage.getItem(STORAGE_KEY); } catch (_) { return undefined; }
+    }
+
+    function writeBrowserSnapshot(serialized) {
+      try {
+        localStorage.setItem(STORAGE_KEY, serialized);
+        lastBrowserSnapshot = serialized;
+        return true;
+      } catch (_) { return false; }
+    }
+
+    function clearPendingBrowserSave() {
+      try { window.sessionStorage?.removeItem(PENDING_BROWSER_SAVE); } catch (_) {}
+    }
+
+    function recoverPendingBrowserSave() {
+      try {
+        const pending = JSON.parse(window.sessionStorage?.getItem(PENDING_BROWSER_SAVE));
+        if (!pending || pending.base !== lastBrowserSnapshot || typeof pending.snapshot !== "string") {
+          clearPendingBrowserSave();
+          return null;
+        }
+        return pending.snapshot;
+      } catch (_) { return null; }
+    }
 
     function readSavedState(read) {
       try {
@@ -3394,12 +3549,22 @@
         soundOn: true,
         soundDefaultV2: true,
         handCounter: 0,
-        recentTrainerHands: []
+        recentTrainerHands: [],
+        checkerHand: []
       };
       try {
-        const local = readSavedState(() => localStorage.getItem(STORAGE_KEY));
+        lastBrowserSnapshot = readBrowserSnapshot();
+        const local = readSavedState(() => lastBrowserSnapshot);
         const device = readSavedState(() => window.VpTrainerDevice?.readState());
-        const parsed = device && storedRevision(device) >= storedRevision(local) ? device : local;
+        let parsed = device && storedRevision(device) >= storedRevision(local) ? device : local;
+        if (!window.VpTrainerDevice) {
+          const recover = recoverPendingBrowserSave();
+          const pending = readSavedState(() => recover);
+          if (pending?.version === 1 && storedRevision(pending) > storedRevision(parsed)) {
+            pendingBrowserSnapshot = recover;
+            parsed = pending;
+          }
+        }
         if (!parsed) return fallback;
         saveRevision = storedRevision(parsed);
         const savedGame = PAYTABLES.find(pt => pt.id === parsed.gameId);
@@ -3407,13 +3572,17 @@
           ? savedGame.id
           : "stp_jacks";
         const mode = ["trainer", "quiz", "replay", "checker"].includes(parsed.mode) ? parsed.mode : "trainer";
+        const customStp = !!parsed.customStp;
         const stats = Object.create(null);
         if (parsed.stats && typeof parsed.stats === "object" && !Array.isArray(parsed.stats)) {
           for (const [k, v] of Object.entries(parsed.stats)) {
             if (!v || typeof v !== "object") continue;
             const num = (x) => Number.isFinite(x) && x >= 0 ? x : 0;
-            stats[k] = { hands: num(v.hands), streak: num(v.streak), bestStreak: num(v.bestStreak),
-                         mistakes: num(v.mistakes), evLost: num(v.evLost) };
+          const evLost = num(v.evLost);
+          const evLostPerCoin = v.evLostPerCoin === undefined
+            ? evLost * savedPerCoinScale(k.split("::")[0], customStp) : num(v.evLostPerCoin);
+          stats[k] = { hands: num(v.hands), streak: num(v.streak), bestStreak: num(v.bestStreak),
+                         mistakes: num(v.mistakes), evLost, evLostPerCoin };
           }
         }
         const recentTrainerHands = Array.isArray(parsed.recentTrainerHands)
@@ -3438,7 +3607,9 @@
             if (Number.isFinite(v) && v >= 0 && v <= 1000) quizScores[k] = Math.floor(v);
           }
         }
-        const customStp = !!parsed.customStp;
+        const checkerHand = Array.isArray(parsed.checkerHand)
+          ? [...new Set(parsed.checkerHand.filter(card => Number.isInteger(card) && card >= 0 && card < 52))].slice(0, 5)
+          : [];
         const savedCoins = [1, 2, 3, 4, 5, 6].includes(parsed.coins) ? parsed.coins : 5;
         const coins = STP_IDS[gameId] || (gameId === "custom" && customStp) ? 6 : Math.min(savedCoins, 5);
         const storedDenom = parsed.denom;
@@ -3451,6 +3622,7 @@
         // from earlier builds; after migration the toggle persists normally.
         const soundOn = parsed.soundDefaultV2 ? parsed.soundOn !== false : true;
         for (const m of mistakes) {
+          if (m.evScale !== 1 && m.evScale !== 5 / 6) m.evScale = savedPerCoinScale(m.gameId, customStp);
           if (!Number.isFinite(m.misses)) m.misses = 1;
           if (!Number.isFinite(m.correctRetests)) m.correctRetests = 0;
           if (!Number.isFinite(m.dueHand)) m.dueHand = 0;
@@ -3458,7 +3630,7 @@
           if (!Number.isFinite(m.ts)) m.ts = 0;
         }
         return { version: 1, igtDefaultV2: true, gameId, mode, stats, mistakes, customPay, quizScores,
-                 coins, denom, customStp, drill, soundOn, soundDefaultV2: true, handCounter, recentTrainerHands,
+                 coins, denom, customStp, drill, soundOn, soundDefaultV2: true, handCounter, recentTrainerHands, checkerHand,
                  quizCheckpoint: parsed.quizCheckpoint };
       } catch (_) {
         return fallback;
@@ -3470,27 +3642,65 @@
       return appState.mistakes.slice().sort((a, b) => b.ts - a.ts).slice(0, limit);
     }
 
+    function browserSnapshotIsCurrent() {
+      if (saveConflictDetected) return false;
+      const current = readBrowserSnapshot();
+      if (current === undefined || current === lastBrowserSnapshot) return true;
+      saveConflictDetected = true;
+      endCardDrag();
+      const conflict = document.getElementById("saveConflict");
+      document.querySelector(".app").inert = true;
+      conflict.hidden = false;
+      document.getElementById("reloadSavedPractice").focus({ preventScroll: true });
+      return false;
+    }
+
+    function persistSnapshot(serialized) {
+      const device = window.VpTrainerDevice;
+      if (!device && !browserSnapshotIsCurrent()) return false;
+      const savedLocally = writeBrowserSnapshot(serialized);
+      let savedOnDevice = false;
+      try {
+        savedOnDevice = device?.writeState(serialized) === true;
+      } catch (_) {}
+      if (savedLocally || savedOnDevice) return true;
+      const snapshot = JSON.parse(serialized);
+      if (snapshot.mistakes.length <= MISTAKE_FALLBACK_LIMIT) return false;
+      const retained = new Set(snapshot.mistakes.slice().sort((a, b) => b.ts - a.ts).slice(0, MISTAKE_FALLBACK_LIMIT));
+      const mistakes = snapshot.mistakes.filter(entry => retained.has(entry));
+      return writeBrowserSnapshot(JSON.stringify({ ...snapshot, mistakes }));
+    }
+
+    function queueBrowserSave(serialized) {
+      const locks = window.navigator?.locks;
+      if (!locks) {
+        if (persistSnapshot(serialized)) clearPendingBrowserSave();
+        return;
+      }
+      if (!browserSnapshotIsCurrent()) return;
+      pendingBrowserSnapshot = serialized;
+      try {
+        window.sessionStorage?.setItem(PENDING_BROWSER_SAVE, JSON.stringify({ base: lastBrowserSnapshot, snapshot: serialized }));
+      } catch (_) {}
+      if (browserWriteScheduled) return;
+      browserWriteScheduled = true;
+      const write = () => {
+        browserWriteScheduled = false;
+        const pending = pendingBrowserSnapshot;
+        pendingBrowserSnapshot = null;
+        if (pending && (persistSnapshot(pending) || saveConflictDetected)) clearPendingBrowserSave();
+      };
+      locks.request(STORAGE_KEY, write).catch(write);
+    }
+
     function saveState() {
+      if (saveConflictDetected) return;
       saveRevision += 1;
       const quizCheckpoint = captureQuizCheckpoint() ?? appState.quizCheckpoint ?? null;
       const snapshot = { ...appState, saveRevision, quizCheckpoint };
       const serialized = JSON.stringify(snapshot);
-      let savedLocally = false;
-      let savedOnDevice = false;
-      try {
-        localStorage.setItem(STORAGE_KEY, serialized);
-        savedLocally = true;
-      } catch (_) {}
-      try {
-        savedOnDevice = window.VpTrainerDevice?.writeState(serialized) === true;
-      } catch (_) {}
-      if (!savedLocally && !savedOnDevice && appState.mistakes.length > MISTAKE_FALLBACK_LIMIT) {
-        // If neither full save succeeds, try a smaller browser snapshot.
-        // Leave the live history intact and never trim a healthy Android save.
-        const retained = new Set(newestMistakes(MISTAKE_FALLBACK_LIMIT));
-        const mistakes = appState.mistakes.filter(entry => retained.has(entry));
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...snapshot, mistakes })); } catch (_) {}
-      }
+      if (window.VpTrainerDevice) persistSnapshot(serialized);
+      else queueBrowserSave(serialized);
     }
 
     function statsKey(gameId, mode) { return `${gameId}::${mode}`; }
@@ -3507,9 +3717,26 @@
     // 6. APP STATE & UI REFERENCES
     // =========================================================================
     const appState = loadState();
+    const androidFontScale = window.VpTrainerDevice?.systemFontScale?.();
+    if (Number.isFinite(androidFontScale) && androidFontScale >= 1.15) {
+      document.documentElement.style.setProperty("--android-font-scale", androidFontScale);
+      document.body.classList.add("system-large-text");
+    }
+    if (!window.VpTrainerDevice) {
+      window.addEventListener("storage", event => {
+        if (event.storageArea === localStorage && (event.key === STORAGE_KEY || event.key === null)) {
+          browserSnapshotIsCurrent();
+        }
+      });
+      window.addEventListener("pageshow", () => browserSnapshotIsCurrent());
+      document.getElementById("reloadSavedPractice").addEventListener("click", () => {
+        clearPendingBrowserSave();
+        window.location.reload();
+      });
+    }
     syncCustomPaytable(appState.customPay, appState.customStp);
     let pendingCustomStp = appState.customStp; // unsaved custom-type selection; persisted only on Save & Apply
-    let checkerHand = []; // array of 0..5 picked card ints (0..51)
+    let checkerHand = appState.checkerHand.slice();
 
     let currentHand = [];          // array of 5 ints (0..51)
     let heldMask = 0;              // bitmask 0..31
@@ -3633,7 +3860,7 @@
       if (pt.hidden) continue;
       const opt = document.createElement("option");
       opt.value = pt.id;
-      opt.textContent = pt.id === "stp_jacks"
+      opt.textContent = androidFontScale >= 1.15 ? pt.shortLabel : pt.id === "stp_jacks"
         ? "Royal STP Jacks or Better"
         : pt.label;
       el.gameSelect.appendChild(opt);
@@ -3859,6 +4086,8 @@
     window.addEventListener("pointerup", finishCardPointer);
     window.addEventListener("pointercancel", finishCardPointer);
     window.addEventListener("blur", () => endCardDrag());
+    window.addEventListener("resize", endCardDrag);
+    window.addEventListener("pagehide", endCardDrag);
 
     const CHECKER_SUIT_ORDER = [3, 2, 0, 1];
     const CHECKER_SUIT_NAMES = ["Spades", "Hearts", "Diamonds", "Clubs"];
@@ -3988,12 +4217,14 @@
       const payoutCredits = evPayoutCredits(bestEv);
       return `<div class="verdict-detail" data-best-payout="${payoutCredits}">${bestEvText(payoutCredits)}</div>`;
     }
-    function evText(ev) {
+    function evText(ev, isLoss = false) {
       const credits = evPayoutCredits(ev);
-      return `${evPerWageredCoin(ev).toFixed(4)}/coin · ${credits.toFixed(3)} credits · ${evCurrency.format(credits * appState.denom)}`;
+      const dollars = credits * appState.denom;
+      const money = isLoss && dollars > 0 && dollars < 0.005 ? "under $0.01" : evCurrency.format(dollars);
+      return `${evPerWageredCoin(ev).toFixed(4)}/coin · ${credits.toFixed(3)} credits · ${money}`;
     }
     function costDetail(cost) {
-      return `<div class="verdict-detail" data-cost="${cost}">Cost ${evText(cost)}</div>`;
+      return `<div class="verdict-detail" data-cost="${cost}">Cost ${evText(cost, true)}</div>`;
     }
 
     // =========================================================================
@@ -4080,7 +4311,9 @@
           customOpt.value = "custom";
           el.gameSelect.appendChild(customOpt);
         }
-        customOpt.textContent = isStpPt(pt) ? "Custom Super Triple Play" : "Custom paytable";
+        customOpt.textContent = isStpPt(pt)
+          ? (androidFontScale >= 1.15 ? "Custom STP" : "Custom Super Triple Play")
+          : "Custom paytable";
         el.gameSelect.value = "custom";
       } else if (customOpt) {
         customOpt.remove();
@@ -4197,7 +4430,7 @@
         const bestEvLine = el.verdictBox.querySelector("[data-best-payout]");
         if (bestEvLine) bestEvLine.textContent = bestEvText(Number(bestEvLine.dataset.bestPayout));
         const costLine = el.verdictBox.querySelector("[data-cost]");
-        if (costLine) costLine.textContent = `Cost ${evText(Number(costLine.dataset.cost))}`;
+        if (costLine) costLine.textContent = `Cost ${evText(Number(costLine.dataset.cost), true)}`;
         if (wagerChanged && !checked) setIdleVerdict();
         syncEvPanel();
       }
@@ -4209,7 +4442,7 @@
       el.statStreak.textContent = String(st.streak);
       el.statBest.textContent = String(st.bestStreak);
       el.statMistakes.textContent = String(st.mistakes);
-      el.statEvLost.textContent = evPerWageredCoin(st.evLost).toFixed(3);
+      el.statEvLost.textContent = st.evLostPerCoin.toFixed(3);
 
       const mCount = appState.mistakes.length;
       const dd = document.getElementById("drillDue");
@@ -4392,11 +4625,12 @@
         const label = handLabel(maskToCards(currentHand, row.mask)) + (isUser ? " (you)" : "");
         const costStr = isBest ? "BEST" : `-${evPerWageredCoin(diff).toFixed(4)}`;
         const payout = evCurrency.format(evPayoutCredits(row.ev) * appState.denom);
-        const dollarLoss = evCurrency.format(-evPayoutCredits(diff) * appState.denom);
+        const loss = evPayoutCredits(diff) * appState.denom;
+        const dollarLoss = loss < 0.005 ? "&lt; $0.01" : evCurrency.format(-loss);
         tr.innerHTML =
           `<td>${label}</td>` +
           `<td class="num" title="${evText(row.ev)}">${evPerWageredCoin(row.ev).toFixed(4)}<span class="ev-usd">${payout}</span></td>` +
-          `<td class="num" title="${isBest ? "Best hold" : "Cost " + evText(diff)}">${costStr}${isBest ? "" : `<span class="ev-usd">${dollarLoss}</span>`}</td>`;
+          `<td class="num" title="${isBest ? "Best hold" : "Cost " + evText(diff, true)}">${costStr}${isBest ? "" : `<span class="ev-usd">${dollarLoss}</span>`}</td>`;
         el.evTableBody.appendChild(tr);
       }
 
@@ -4416,8 +4650,9 @@
       for (const item of newestMistakes(50)) {
         const pt = PAYTABLE_MAP[item.gameId];
         const gameName = pt ? pt.shortLabel : item.gameId;
-        const yours = evPerWageredCoin(item.userEv, item.gameId);
-        const best = evPerWageredCoin(item.bestEv, item.gameId);
+        const scale = item.evScale ?? savedPerCoinScale(item.gameId, appState.customStp);
+        const yours = item.userEv * scale;
+        const best = item.bestEv * scale;
         const cost = Math.max(0, best - yours);
         const div = document.createElement("div");
         div.className = "log-item";
@@ -4480,6 +4715,8 @@
     function refreshCheckerHand() {
       currentHand = checkerHand.slice();
       heldMask = 0;
+      appState.checkerHand = currentHand.slice();
+      saveState();
       renderCheckerGrid();
       evaluateCheckerHand();
     }
@@ -4604,6 +4841,32 @@
       return guide;
     }
 
+    function requestQuizStart(opener, begin) {
+      if (!appState.quizCheckpoint) {
+        begin();
+        return;
+      }
+      el.quizMenu.querySelector(".quiz-replace")?.remove();
+      const notice = document.createElement("section");
+      notice.className = "quiz-replace";
+      notice.setAttribute("aria-label", "Replace saved quiz");
+      notice.innerHTML = `<p>Starting this quiz replaces your saved round.</p>
+        <button type="button" class="btn-sm">Keep saved round</button>
+        <button type="button" class="btn-sm danger">Start new round</button>`;
+      const [keep, replace] = notice.querySelectorAll("button");
+      keep.addEventListener("click", () => {
+        notice.remove();
+        opener.focus();
+      });
+      replace.addEventListener("click", () => {
+        notice.remove();
+        begin();
+        if (el.quizMenu.classList.contains("open")) opener.focus();
+      });
+      opener.after(notice);
+      keep.focus();
+    }
+
     function renderQuizMenu() {
       el.quizMenu.innerHTML = "";
       const paused = appState.quizCheckpoint;
@@ -4672,10 +4935,10 @@
           btn.innerHTML =
             `<div><div class="quiz-card-title">${pack.title}</div><div class="quiz-card-sub">${subTxt}</div></div>` +
             (isPerfected ? `<span class="quiz-check" aria-label="Perfected">✓</span>` : "");
-          btn.addEventListener("click", () => {
+          btn.addEventListener("click", () => requestQuizStart(btn, () => {
             startQuizPack(pack);
             focusQuizView(el.quizRunTitle);
-          });
+          }));
           el.quizMenu.appendChild(btn);
         }
       }
@@ -4741,16 +5004,21 @@
       const btn = document.createElement("button");
       btn.type = "button"; btn.className = "btn btn-primary cross-start";
       btn.id = "crossStartBtn"; btn.textContent = "Start Cross Trainer";
+      function hasDifferentMatchup() {
+        if (known.sel.value !== target.sel.value) return true;
+        note.textContent = "Reference and target must differ.";
+        return false;
+      }
       btn.addEventListener("click", () => {
-        crossKnownId = known.sel.value;
-        crossTargetId = target.sel.value;
-        if (crossKnownId === crossTargetId) {
-          note.textContent = "Reference and target must differ.";
-          return;
-        }
-        const error = startCrossTrainer();
-        if (error) note.textContent = error;
-        else focusQuizView(el.quizRunTitle);
+        if (!hasDifferentMatchup()) return;
+        requestQuizStart(btn, () => {
+          if (!hasDifferentMatchup()) return;
+          crossKnownId = known.sel.value;
+          crossTargetId = target.sel.value;
+          const error = startCrossTrainer();
+          if (error) note.textContent = error;
+          else focusQuizView(el.quizRunTitle);
+        });
       });
       box.appendChild(known.row); box.appendChild(target.row);
       box.appendChild(note); box.appendChild(btn);
@@ -4929,7 +5197,8 @@
         hand: currentHand.slice(), heldMask, checked, queue: quizQueue.slice(), seen: [...quizSeenHands], drill: currentDrill,
         pairs: activeQuizPack.paired ? quizPairRun.map(pair => pair.deal) : null,
         firstHold: activeQuizPack.paired ? quizPairFirstHold : 0,
-        cross: crossActive ? { reference: crossKnownId, referenceMask: crossKnownBestMask, hands: crossHands,
+        cross: crossActive ? { reference: crossKnownId, referenceMask: crossKnownBestMask,
+          referenceBasis: vecForBet(PAYTABLE_MAP[crossKnownId], crossCoinsFor(crossKnownId)).join(","), hands: crossHands,
           correct: crossCorrect, streak: crossStreak, bestStreak: crossBestStreak } : null
       };
     }
@@ -4968,6 +5237,8 @@
           !isIndex(cross.referenceMask, 32) || !isIndex(cross.hands, saved.handIndex + 2) ||
           ![cross.correct, cross.streak, cross.bestStreak].every(value => isIndex(value, cross.hands + 1))) return null;
       if (saved.coins !== crossCoinsFor(saved.gameId)) return null;
+      const referenceBasis = vecForBet(PAYTABLE_MAP[cross.reference], crossCoinsFor(cross.reference)).join(",");
+      if (cross.referenceBasis !== undefined && cross.referenceBasis !== referenceBasis) return null;
       const match = optimaDiffer(saved.hand, cross.reference, saved.gameId);
       if (!match.differ || match.kBest.mask !== cross.referenceMask) return null;
       return { id: "cross", section: "cross", title: "Cross Trainer", total: 0, indices: null };
@@ -5182,10 +5453,12 @@
     }
     function mistakesForWager() {
       const basis = mistakePayoutBasis();
+      const scale = savedPerCoinScale(appState.gameId, appState.customStp);
       // Legacy entries have no payout basis. Check their saved EVs only
       // when an answer is submitted, without evaluating the whole queue.
       return appState.mistakes.filter(entry => entry.gameId === appState.gameId &&
-        (typeof entry.payoutBasis !== "string" || entry.payoutBasis === basis));
+        (typeof entry.payoutBasis !== "string" || entry.payoutBasis === basis) &&
+        (entry.evScale === undefined || entry.evScale === scale));
     }
     function dueMistakes() {
       return mistakesForWager().filter(entry => (entry.dueHand || 0) <= appState.handCounter);
@@ -5789,6 +6062,8 @@
       st.streak = 0;
       st.mistakes += 1;
       st.evLost += cost;
+      const evScale = savedPerCoinScale(appState.gameId, appState.customStp);
+      st.evLostPerCoin += cost * evScale;
       if (isQuiz) quizRunEvLost += cost;
       if (retestEntry) return;
       const ts = Date.now();
@@ -5796,7 +6071,7 @@
         id: ts + "-" + Math.random().toString(36).slice(2, 7),
         hand: hand.slice(), gameId: appState.gameId, mode: appState.mode, payoutBasis: mistakePayoutBasis(),
         userMask: userRow.mask, bestMask: bestRow.mask, userEv: userRow.ev, bestEv: bestRow.ev,
-        cost, ts, misses: 1, correctRetests: 0,
+        cost, evScale, ts, misses: 1, correctRetests: 0,
         lastSeenHand: appState.handCounter, dueHand: appState.handCounter + 4
       });
       if (appState.mistakes.length > MISTAKE_HISTORY_LIMIT) {
@@ -6021,6 +6296,7 @@
           (crossLines || drillLine);
         renderCards(tiedUnionMask, close ? 0 : wrongHold, close ? wrongHold : 0);
       }
+      el.verdictBox.scrollTop = 0;
     }
 
     // =========================================================================
@@ -6048,14 +6324,21 @@
       reviewReturnScroll = window.scrollY;
       panel.querySelector("h2").focus({ preventScroll: true });
       panel.scrollIntoView({ block: "start" });
+      syncAndroidBackHandler();
     });
+    function returnToHandReview() {
+      if (!reviewReturnFocus?.isConnected) return false;
+      const opener = reviewReturnFocus;
+      reviewReturnFocus = null;
+      window.scrollTo({ top: reviewReturnScroll });
+      opener.focus({ preventScroll: true });
+      syncAndroidBackHandler();
+      return true;
+    }
     for (const panel of [el.holdExplanation, el.pairReview]) {
       panel.addEventListener("click", event => {
         if (!event.target.closest("[data-return-review]")) return;
-        if (reviewReturnFocus?.isConnected) {
-          window.scrollTo({ top: reviewReturnScroll });
-          reviewReturnFocus.focus({ preventScroll: true });
-        } else el.checkBtn.focus();
+        if (!returnToHandReview()) el.checkBtn.focus();
       });
     }
     let evReturnFocus = null;
@@ -6212,6 +6495,10 @@
         el.customPtSavedMsg.textContent = "Not saved: royal must be the top pay.";
         return;
       }
+      if (!pendingCustomStp && Math.round(newPay.rf * 250 / 800) < Math.max(newPay.sf, newPay.qA, newPay.q24, newPay.q5K)) {
+        el.customPtSavedMsg.textContent = "Not saved: the reduced royal payout at 1–4 coins must also be the top pay.";
+        return;
+      }
       for (let i = 1; i < ladder.length; i++) {
         if (ladder[i] > ladder[i - 1]) {
           el.customPtSavedMsg.textContent = "Not saved: pays must decrease for weaker hands (check FH/FL/ST/3K/2P/JoB order).";
@@ -6239,6 +6526,7 @@
       if (open === el.settingsPanel.classList.contains("open")) return;
       playSound("nav");
       if (open) {
+        endCardDrag();
         const focused = document.activeElement;
         settingsReturnFocus = focused instanceof HTMLElement && focused !== document.body
           ? focused : el.settingsToggleBtn;
@@ -6264,7 +6552,7 @@
 
     function syncAndroidBackHandler() {
       window.VpTrainerDevice?.setOverlayBackEnabled?.(
-        el.settingsPanel.classList.contains("open") || paysPanelVisible());
+        el.settingsPanel.classList.contains("open") || paysPanelVisible() || Boolean(reviewReturnFocus?.isConnected));
     }
 
     function dismissTrainerOverlay() {
@@ -6273,7 +6561,7 @@
       } else if (paysPanelVisible()) {
         toggleEvPanel();
       } else {
-        return false;
+        return returnToHandReview();
       }
       return true;
     }
@@ -6284,7 +6572,7 @@
     settingsBackdrop.addEventListener("click", () => setSettingsOpen(false));
 
     function wrapOverlayFocus(e, panel) {
-      const focusable = Array.from(panel.querySelectorAll("button, select, input, summary")).filter(control => {
+      const focusable = Array.from(panel.querySelectorAll("button, select, input, summary, [tabindex]")).filter(control => {
         const closedDetails = control.closest("details:not([open])");
         return !control.disabled && control.tabIndex >= 0 && control.getClientRects().length > 0 &&
           (!closedDetails || control === closedDetails.querySelector("summary"));
@@ -6430,6 +6718,10 @@
     // Keyboard shortcuts (Space/Enter = Check/Next, 1-5 = Toggle Hold, E = EVs, B = Bet)
     document.addEventListener("keydown", (e) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (saveConflictDetected) {
+        if (e.key === "Tab") e.preventDefault();
+        return;
+      }
       if (e.key === "Escape" && dismissTrainerOverlay()) {
         e.preventDefault();
         return;
@@ -6471,6 +6763,7 @@
     renderStats();
     renderMistakeLog();
     if (appState.quizCheckpoint?.paused || !restoreQuizCheckpoint(appState.quizCheckpoint)) dealNewHand();
+    if (pendingBrowserSnapshot && !browserWriteScheduled) queueBrowserSave(pendingBrowserSnapshot);
 
     // Run automated verification of all 21 known-answer test vectors (incl. STP flips)
     const stReport = runSelfTests();
