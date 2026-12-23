@@ -1442,11 +1442,13 @@
       font-size: clamp(9px, 2.6vw, 11px);
       font-variant-numeric: tabular-nums;
     }
-    .mp-col:first-child .mp-row:first-child {
-      border-top: 1px solid #ee8d80;
+    .mp-row.pay-highlight,
+    .pay-marquee .pt-row.pay-highlight {
       background: #842c55;
       color: #fff7dc;
     }
+    .mp-row.pay-highlight { border-top: 1px solid #ee8d80; }
+    .pay-marquee .pt-row.pay-highlight .pt-hand { color: inherit; }
 
     .panel, .settings-panel, .empty-state, .quiz-card, .checker-wrap, .cross-box {
       background: var(--surface);
@@ -3804,6 +3806,7 @@
       const pt = PAYTABLE_MAP[appState.gameId];
       el.activeGameSubtitle.textContent = pt.label;
       const p = pt.pay;
+      const highlightQuads = pt.id === "stp_jacks";
       const quadTxt = (p.qA === p.q24 && p.q24 === p.q5K)
         ? `4K ${p.q5K}`
         : `4A ${p.qA} / 4(2-4) ${p.q24} / 4(5-K) ${p.q5K}`;
@@ -3834,16 +3837,16 @@
         };
         const rows = [["ROYAL FLUSH", cols.map(royalTotal)],
                       ["STRAIGHT FLUSH", p.sf]];
-        if (p.qA === p.q24 && p.q24 === p.q5K) rows.push(["4 OF A KIND", p.q5K]);
+        if (p.qA === p.q24 && p.q24 === p.q5K) rows.push(["4 OF A KIND", p.q5K, highlightQuads]);
         else rows.push(["4 ACES", p.qA], ["4 2s-4s", p.q24], ["4 5s-Ks", p.q5K]);
         rows.push(["FULL HOUSE", p.fh], ["FLUSH", p.fl], ["STRAIGHT", p.st],
                   ["3 OF A KIND", p.tr], ["TWO PAIR", p.tp], ["JACKS OR BETTER", p.jb]);
         const fmt = (x) => Number.isInteger(x) ? String(x) : x.toFixed(1);
         let html = `<div class="pt-row pt-head"><span class="pt-hand">${isStp ? "6 COINS" : cols[0] + (cols[0] === 1 ? " COIN" : " COINS")}</span>` +
           cols.map(n => `<span class="pt-coin${n === appState.coins ? " pt-max" : ""}">PAYS</span>`).join("") + `</div>`;
-        for (const [name, v] of rows) {
+        for (const [name, v, highlighted] of rows) {
           const vals = Array.isArray(v) ? v : cols.map(c => total(v, c));
-          html += `<div class="pt-row"><span class="pt-hand">${name}</span>` +
+          html += `<div class="pt-row${highlighted ? " pay-highlight" : ""}"><span class="pt-hand">${name}</span>` +
             vals.map((x, i) => `<span class="pt-coin${cols[i] === appState.coins ? " pt-max" : ""}">${fmt(x)}</span>`).join("") + `</div>`;
         }
         mq.innerHTML = html;
@@ -3855,14 +3858,14 @@
         const isStp2 = isStpPt(pt);
         const mult = isStp2 ? 5 : appState.coins;
         const rfPay = isStp2 ? p.rf * 5 : (appState.coins >= 5 ? p.rf * appState.coins : Math.round(p.rf*250/800) * appState.coins);
-        const prows = [["Royal Flush", rfPay], ["Straight Flush", p.sf * mult]];
-        if (p.qA === p.q24 && p.q24 === p.q5K) prows.push(["4 of a Kind", p.q5K * mult]);
+        const prows = [["Royal Flush", rfPay, !highlightQuads], ["Straight Flush", p.sf * mult]];
+        if (p.qA === p.q24 && p.q24 === p.q5K) prows.push(["4 of a Kind", p.q5K * mult, highlightQuads]);
         else prows.push(["4 Aces", p.qA * mult], ["4 2s-4s", p.q24 * mult], ["4 5s-Ks", p.q5K * mult]);
         prows.push(["Full House", p.fh * mult], ["Flush", p.fl * mult], ["Straight", p.st * mult],
                    ["3 of a Kind", p.tr * mult], ["Two Pair", p.tp * mult], ["Jacks or Better", p.jb * mult]);
         const half = Math.ceil(prows.length / 2);
-        const col = (arr) => arr.map(([n,v]) =>
-          `<div class="mp-row"><span class="mp-hand">${n}</span><span class="mp-pay">${v}</span></div>`).join("");
+        const col = (arr) => arr.map(([n, v, highlighted]) =>
+          `<div class="mp-row${highlighted ? " pay-highlight" : ""}"><span class="mp-hand">${n}</span><span class="mp-pay">${v}</span></div>`).join("");
         mp.innerHTML = `<div class="mp-col">${col(prows.slice(0, half))}</div><div class="mp-col">${col(prows.slice(half))}</div>`;
         const mrG = document.getElementById("mrGame");
         if (mrG) mrG.textContent = isStp2 ? "SUPER TRIPLE PLAY" : pt.shortLabel.toUpperCase();
