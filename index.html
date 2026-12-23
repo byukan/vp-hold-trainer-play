@@ -1125,7 +1125,6 @@
     }
 
     /* Bet bar + RTP line */
-    .pay-marquee.pt-6 .pt-row { grid-template-columns: 2.2fr 1fr; }
     .bet-bar {
       display: flex; flex-wrap: wrap; gap: 7px 12px; align-items: center; justify-content: space-between;
       background: linear-gradient(180deg, #0d2f96, #051653);
@@ -1206,10 +1205,10 @@
     .panel{background:#000078;border:2px solid #000}
     /* Compact play screen: only current-bet (STP: 6-coin) pays, two-column rows */
     .pay-marquee{display:grid;grid-template-columns:1fr 1fr;gap:0 14px;padding:3px 8px}
-    .pay-marquee .pt-row{grid-template-columns:1fr auto;line-height:1.18}
+    .pay-marquee .pt-row{grid-template-columns:minmax(0,1fr) max-content;line-height:1.18}
     .pay-marquee .pt-head{grid-column:1/-1}
-    .pay-marquee .pt-hand{font-size:clamp(9px,2.6vw,11.5px)}
-    .pay-marquee .pt-coin{font-size:clamp(9px,2.6vw,11.5px);padding-left:8px}
+    .pay-marquee .pt-hand{font-size:clamp(9px,2.6vw,11.5px);white-space:normal;overflow-wrap:anywhere}
+    .pay-marquee .pt-coin{font-size:clamp(9px,2.6vw,11.5px);padding-left:8px;white-space:nowrap}
     /* Everything not needed during play lives behind MENU */
     body:not(.menu-open) .bet-bar,
     body:not(.menu-open) .rtp-line,
@@ -3827,7 +3826,6 @@
         // STP is always the 6-coin bet: show only the machine-totals column,
         // no fractional 1-5 coin columns.
         const cols = isStp ? [6] : [Math.min(Math.max(appState.coins, 1), maxCoins)];
-        mq.classList.toggle("pt-6", isStp);
         mq.setAttribute("aria-label", isStp ? "Paytable, 6 coins" : `Paytable, ${cols[0]} coin${cols[0] === 1 ? "" : "s"}`);
         const rfBase = Math.round(p.rf * 250 / 800);
         const total = (v, c) => isStp ? v * 5 * c / 6 : v * c;
