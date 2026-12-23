@@ -1347,13 +1347,16 @@
     body { background: radial-gradient(ellipse at 50% 0%, #2b5dc5, #091d54 68%) !important; }
     .app {
       --app-top: max(env(safe-area-inset-top, 0px), clamp(8px, calc((100dvh - 760px) / 4), 24px));
+      --app-gap: 8px;
       --header-height: 60px;
+      --mode-tabs-height: 45px;
+      --draw-height: 48px;
       --verdict-height: 134px;
       --cross-verdict-height: 168px;
       background: linear-gradient(162deg, #1f4eab, #102f80 45%, #091e51 96%);
       border-inline: 1px solid #526ca3;
       box-shadow: 0 0 40px #040d20a0;
-      gap: 8px;
+      gap: var(--app-gap);
       padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
     }
     main { gap: 6px; }
@@ -1383,7 +1386,7 @@
     }
 
     .mode-tabs {
-      height: 45px;
+      height: var(--mode-tabs-height);
       border: 1px solid #57739580;
       border-radius: 11px;
       background: #11275ca6;
@@ -1407,6 +1410,7 @@
       padding-inline: 4px;
     }
 
+    .machine-paytable { position: relative; flex: none; }
     .machine-pays {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1419,6 +1423,25 @@
       border: 1px solid #7192d5a8;
       border-radius: 10px;
     }
+    body:not(.checker-mode) .machine-pays { padding-top: 22px; }
+    .machine-paytable-toggle {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 4px 9px;
+      background: transparent;
+      color: var(--gold);
+      font: 800 10px/1.2 var(--font);
+      letter-spacing: .07em;
+      cursor: pointer;
+    }
+    .machine-paytable-toggle.active { border-color: var(--gold); }
+    body.checker-mode .machine-paytable-toggle { display: none; }
     .mp-col { display: grid; height: 100%; grid-template-rows: repeat(6, minmax(0, 1fr)); }
     .mp-row {
       display: grid;
@@ -1457,6 +1480,7 @@
     }
     .panel-header { color: #fff1d2; }
     #evPanel { border: 0; background: transparent; }
+    body:not(.checker-mode) #evPanel:not(.open) { display: none !important; }
     #evPanel .panel-header {
       height: 39px;
       padding-inline: 10px;
@@ -1606,14 +1630,14 @@
       font-variant-numeric: tabular-nums;
     }
     .controls, body:not(.menu-open) .controls {
-      grid-template-areas: "left deal";
-      grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+      grid-template-areas: "deal";
+      grid-template-columns: minmax(0, 1fr);
       margin-top: 0;
       padding: 0;
       border: 0;
       background: transparent;
     }
-    .controls, .ctl-left, .btn-secondary.ctl-small, .deal-draw { height: 48px; min-height: 48px; }
+    .controls, .deal-draw { height: var(--draw-height); min-height: var(--draw-height); }
     .icon-btn, .btn-sm, .btn-secondary, .btn-secondary.ctl-small, .checker-actions .btn-secondary {
       border: 1px solid #7695ba;
       border-radius: 9px;
@@ -1684,7 +1708,7 @@
       background: #0209119c;
       touch-action: none;
     }
-    body.quiz-list-view .machine-pays, body.quiz-list-view .machine-readout { display: none; }
+    body.quiz-list-view .machine-paytable, body.quiz-list-view .machine-readout { display: none; }
     .settings-panel h2 {
       margin: 0;
       color: #fff0d1;
@@ -1812,16 +1836,51 @@
 
     @media (max-height: 720px) {
       .app {
+        --app-gap: 6px;
         --header-height: 54px;
+        --mode-tabs-height: 40px;
         --verdict-height: 112px;
         --cross-verdict-height: 136px;
-        gap: 6px;
       }
-      .mode-tabs { height: 40px; }
       .machine-pays { height: 96px; padding-block: 3px; }
       .quiz-progress-bar { height: 46px; }
       .verdict { padding-block: 6px; }
       .verdict:has(.memory-hint) { gap: 1px; }
+    }
+    @media (max-width: 600px) and (orientation: portrait) {
+      body.hand-in-play .app {
+        --app-top: max(8px, env(safe-area-inset-top, 0px));
+        --play-bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+        padding-bottom: var(--play-bottom);
+      }
+      body.hand-in-play #modePanel {
+        /* The small viewport keeps the play area stationary as browser bars move. */
+        min-block-size: calc(100svh - var(--app-top) - var(--play-bottom)
+          - var(--header-height) - var(--mode-tabs-height) - var(--draw-height) - 3 * var(--app-gap));
+      }
+      body.hand-in-play .table-area { margin-block-start: auto; }
+    }
+    @media (max-width: 600px) and (max-height: 600px) and (orientation: portrait) {
+      body.hand-in-play .app {
+        --app-gap: 5px;
+        --header-height: 49px;
+        --mode-tabs-height: 36px;
+        --verdict-height: 96px;
+        --cross-verdict-height: 122px;
+        --play-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 6px));
+      }
+      body.hand-in-play .machine-pays { height: 86px; }
+      body.hand-in-play .table-area { padding-bottom: 8px; }
+      body.hand-in-play .machine-readout { min-height: 26px; }
+    }
+    @media (max-width: 600px) and (max-height: 535px) and (orientation: portrait) {
+      body.hand-in-play .app {
+        --app-gap: 4px;
+        --verdict-height: 78px;
+        --cross-verdict-height: 104px;
+      }
+      body.hand-in-play #modePanel { gap: 3px; }
+      body.hand-in-play .table-area { padding-bottom: 5px; }
     }
 </style>
 </head>
@@ -1988,7 +2047,12 @@
         </div>
       </div>
 
-      <section class="machine-pays" id="machinePays" aria-label="Paytable"></section>
+      <div class="machine-paytable">
+        <button type="button" class="machine-paytable-toggle" id="evsBtn" aria-expanded="false" aria-controls="evPanelBody">
+          SEE PAYS / EVs <span aria-hidden="true">▾</span>
+        </button>
+        <section class="machine-pays" id="machinePays" aria-label="Paytable"></section>
+      </div>
 
       <section class="verdict" id="verdictBox" aria-live="polite">
       <div class="verdict-idle" id="verdictContent">SELECT CARDS TO HOLD</div>
@@ -2019,10 +2083,6 @@
 
 
     <section class="controls" aria-label="Machine controls">
-
-      <div class="ctl-left">
-        <button type="button" class="btn btn-secondary ctl-small" id="evsBtn" aria-expanded="false" aria-controls="evPanelBody">SEE PAYS / EVs</button>
-      </div>
       <button type="button" class="btn btn-primary deal-draw" id="checkBtn">DRAW</button>
     </section>
 
@@ -4146,7 +4206,6 @@
         else if (!checked) el.checkBtn.textContent = "GRADE PAIR";
         else el.checkBtn.textContent = quizRunHandIdx + 1 === activeQuizPack.total ? "FINISH QUIZ" : "NEXT PAIR";
       }
-      el.evsBtn.disabled = currentHand.length !== 5;
     }
 
     function ensureEvaluated() {
@@ -4861,6 +4920,7 @@
       document.body.classList.toggle("checker-mode", isChecker);
       const replayEmpty = appState.mode === "replay" && currentHand.length === 0;
       const hideTableArea = showQuizMenu || showQuizDone || replayEmpty;
+      document.body.classList.toggle("hand-in-play", !isChecker && !hideTableArea && currentHand.length === 5);
       el.statsBar.style.display = document.body && document.body.classList.contains("menu-open") ? "grid" : "none";
       el.controlsBar.style.display = (isChecker || hideTableArea) ? "none" : "grid";
       el.verdictBox.style.display = hideTableArea ? "none" : "flex";
@@ -5805,17 +5865,19 @@
       el.holdExplanation.scrollIntoView({ block: "nearest" });
     });
     let evReturnFocus = null;
-    function toggleEvPanel() {
+    function toggleEvPanel(opener = document.activeElement) {
+      if (el.evPanel.style.display === "none") return;
+      endCardDrag();
       paysOpen = !paysOpen;
       playSound("nav");
       syncEvPanel();
       if (paysOpen) {
-        evReturnFocus = document.activeElement;
+        evReturnFocus = opener;
         el.evPanelBody.scrollTop = 0;
         const scrollBeforeOpen = window.scrollY;
         el.evPanelToggle.focus({ preventScroll: true });
         el.evPanel.scrollIntoView({ block: "nearest" });
-        evReturnScrollY = window.scrollY !== scrollBeforeOpen ? scrollBeforeOpen : null;
+        evReturnScrollY = scrollBeforeOpen;
       } else {
         if (evReturnFocus instanceof HTMLElement && evReturnFocus !== document.body) {
           evReturnFocus.focus({ preventScroll: true });
@@ -5825,9 +5887,9 @@
         evReturnScrollY = null;
       }
     }
-    el.evsBtn.addEventListener("click", toggleEvPanel);
-    el.checkerEvsBtn.addEventListener("click", toggleEvPanel);
-    el.evPanelToggle.addEventListener("click", toggleEvPanel);
+    el.evsBtn.addEventListener("click", () => toggleEvPanel(el.evsBtn));
+    el.checkerEvsBtn.addEventListener("click", () => toggleEvPanel(el.checkerEvsBtn));
+    el.evPanelToggle.addEventListener("click", () => toggleEvPanel(el.evPanelToggle));
     el.checkerClearBtn.addEventListener("click", clearCheckerHand);
 
     el.copyPresetBtn.addEventListener("click", () => {
