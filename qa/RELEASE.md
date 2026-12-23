@@ -9,6 +9,8 @@ Treat every primary action as both a visible control and a working action. A cha
 3. Verify that primary controls are fully in view and usable at the tested phone sizes before any automation scrolls. Test the effect of tapping the visible control, the lock before grading, chart scrolling, focus return, and the next hand. Check ordinary and paired quizzes, a known explanation, an empty and populated Replay, and the same full deck in Checker.
 4. Run the existing grading, gesture, recovery, and payout checks. For an APK update, also install the exact signed candidate over the previous release in an isolated Android environment, check held and graded hand recovery and data retention, and exercise touch and system Back. Use the native result alongside the browser result for the extracted HTML.
 
+Record the Android WebView version and inspect the compact native graded screen before any tap. Check the verdict title, Why?, and Show EVs against the verdict border with the known A-versus-K blocker hand at $100 per coin. A control can appear in the native accessibility tree and respond to taps while still being partly clipped.
+
 Playwright’s standard visibility check and automatic scroll on `Locator.tap()` are useful for behavior tests. For the first-screen checks below, the runner measures viewport exposure, checks the actual hit point, and taps those coordinates. [Visibility checks](https://playwright.dev/docs/actionability#visible) · [Tap behavior](https://playwright.dev/docs/api/class-locator#locator-tap)
 
 ```sh

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.0" />
+  <meta name="vp-trainer-version" content="1.8.1" />
   <meta name="theme-color" content="#0b2f85" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -1570,6 +1570,10 @@
     .verdict.close { background: #352a26 !important; border: 1px solid #d6a15b !important; box-shadow: none !important; }
     .verdict.mistake { background: #38232f !important; border: 1px solid #cf8396 !important; box-shadow: none !important; }
     .verdict.checker { background: #1b2c48 !important; border: 1px solid #c3ab79 !important; box-shadow: none !important; }
+    .verdict:is(.correct, .close, .mistake, .checker) {
+      justify-content: flex-start;
+      overflow-anchor: none;
+    }
     .verdict.correct .verdict-title { color: var(--ok) !important; }
     .verdict.close .verdict-title, .verdict.checker .verdict-title { color: var(--gold) !important; }
     .verdict-title { font-size: 14px; line-height: 1.2; }
