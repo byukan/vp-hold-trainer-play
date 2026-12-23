@@ -192,13 +192,26 @@ def royal_hint(page: Page, evidence: Path) -> None:
     viewport_tap(page, why)
     explanation = page.get_by_role("region", name="Why this hold wins")
     expect(explanation).to_contain_text("+4.116559 cr/hand")
-    expect(explanation).to_contain_text("10♥ and K♥ make the only royal")
-    expect(explanation).to_contain_text("K♠ removes 4 ordinary straight completions")
+    expect(explanation).to_contain_text("10 of hearts and King of hearts make the only royal")
+    expect(explanation).to_contain_text("King of spades removes 4 ordinary straight completions")
     expect(explanation).to_contain_text("44 regular flushes")
     expect(explanation).to_contain_text("4 of 47 draws")
+    expect(explanation).to_contain_text("keep three to a live royal with an ace over four mixed-suit cards to Broadway")
     page.screenshot(path=evidence / "royal-explanation.png")
     page.get_by_role("button", name="Back to hand", exact=True).tap()
     expect(why).to_be_focused()
+
+
+def royal_actual_loss(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.get_by_text("Incorrect", exact=True)).to_be_visible()
+    viewport_tap(page, page.get_by_role("button", name="Why?", exact=True))
+    explanation = page.get_by_role("region", name="Why this hold wins")
+    expect(explanation).to_contain_text("+4.116559 cr/hand")
+    expect(explanation).to_contain_text("Your choice (Discard all) gives up 5.556733 credits per hand.")
+    expect(explanation).to_contain_text("keep three to a live royal with an ace over four mixed-suit cards to Broadway")
+    page.screenshot(path=evidence / "curated-actual-loss.png")
 
 
 def ordinary_hint(page: Page, evidence: Path) -> None:
@@ -322,6 +335,7 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
     detail_cases = [
         (320, 488, "Three to a royal explanation after reload", royal_hint),
         (1280, 900, "Three to a royal explanation after reload", royal_hint),
+        (390, 844, "Royal rule and actual wrong-hold loss", royal_actual_loss),
         (390, 844, "Ordinary hold explanation", ordinary_hint),
         (390, 844, "Tied holds explanation", tied_hint),
         (320, 488, "Checker deck and hint", checker_hint),

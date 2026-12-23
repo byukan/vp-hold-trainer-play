@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.1" />
+  <meta name="vp-trainer-version" content="1.8.2" />
   <meta name="theme-color" content="#0b2f85" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -6041,7 +6041,8 @@
 
     function noteForMatchup(matchup, detail, rule) {
       const edge = evPayoutCredits(matchup.best.ev - matchup.other.ev);
-      return { title: `${matchup.winner} vs ${matchup.alternate} · ${signedCredits(edge)} cr/hand`, detail, rule };
+      return { title: `${matchup.winner} vs ${matchup.alternate} · ${signedCredits(edge)} cr/hand`,
+        detail, rule, comparisonMask: matchup.other.mask };
     }
 
     function renderMemoryHint(hint) {
@@ -6305,10 +6306,10 @@
       const blockers = hand.filter(card => missingRanks.includes(cardRank(card)));
       // Four copies of each missing rank yield 16 Broadway completions, including one royal.
       const penalty = blockers.length
-        ? ` ${blockers.map(plainCardLabel).join(" and ")} ${blockers.length === 1 ? "removes" : "remove"} ${15 - best.counts[CAT_ST]} ordinary straight completions. Both royal cards are still live.`
+        ? ` ${blockers.map(cardName).join(" and ")} ${blockers.length === 1 ? "removes" : "remove"} ${15 - best.counts[CAT_ST]} ordinary straight completions. Both royal cards are still live.`
         : "";
       return noteForMatchup({ best, other, winner: "3-royal", alternate: "4-Broadway" },
-        `${missing.map(plainCardLabel).join(" and ")} make the only royal in ${best.draws.toLocaleString("en-US")} two-card draws. The same hold makes ${best.counts[CAT_FL]} regular flushes.${penalty} Keeping ${broadway.map(plainCardLabel).join(" ")} makes a straight on ${other.counts[CAT_ST]} of ${other.draws} draws and has zero flush or royal draws.`,
+        `${missing.map(cardName).join(" and ")} make the only royal in ${best.draws.toLocaleString("en-US")} two-card draws. The same hold makes ${best.counts[CAT_FL]} regular flushes.${penalty} Keeping the four mixed-suit Broadway cards makes a straight on ${other.counts[CAT_ST]} of ${other.draws} draws and has zero flush or royal draws.`,
         "On this six-coin Royal STP paytable, keep three to a live royal with an ace over four mixed-suit cards to Broadway.");
     }
 
@@ -6327,15 +6328,19 @@
     }
 
     function holdExplanationForResult(hand, results, tiedCount, attempt = null) {
-      const hint = memoryHintForHand(hand, results, tiedCount);
-      if (hint) return hint;
-
       const top = results[0];
       const missed = attempt && top.ev - attempt.ev > EPS;
+      const label = row => maskToCards(hand, row.mask).map(plainCardLabel).join(" ") || "Discard all";
+      const hint = memoryHintForHand(hand, results, tiedCount);
+      if (hint) {
+        if (!missed || attempt.mask === hint.comparisonMask) return hint;
+        const loss = evPayoutCredits(top.ev - attempt.ev).toFixed(6);
+        return { ...hint, detail: `${hint.detail} Your choice (${label(attempt)}) gives up ${loss} credits per hand.` };
+      }
+
       const best = !missed && attempt ? attempt : top;
       const other = missed ? attempt : results.find(row => row.mask !== best.mask);
       const tied = top.ev - other.ev <= EPS;
-      const label = row => maskToCards(hand, row.mask).map(plainCardLabel).join(" ") || "Discard all";
       const credits = row => evPayoutCredits(row.ev).toFixed(6);
       const title = tied ? `${tiedCount} holds tie for best` :
         `Exact comparison · ${signedCredits(evPayoutCredits(best.ev - other.ev))} cr/hand`;
@@ -6690,12 +6695,13 @@
       const memoryHint = renderMemoryHint(explanation);
 
       if (correct) {
+        const holdSummary = tiedRows.length > 1 ? "Best holds: " + bestHoldTxt : memoryHint ? "" : userHoldTxt;
         el.verdictBox.className = "verdict correct";
         el.verdictBox.innerHTML =
           gradedVerdictHeading("Correct", { hasHint: Boolean(explanation) }) +
           bestEvDetail(bestEv) +
           memoryHint +
-          `<div class="verdict-detail">${tiedRows.length > 1 ? "Best holds: " + bestHoldTxt : userHoldTxt}</div>` +
+          (holdSummary ? `<div class="verdict-detail">${holdSummary}</div>` : "") +
           (crossLines || drillLine);
         renderCards(tiedUnionMask);
       } else {
