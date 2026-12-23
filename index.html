@@ -1481,7 +1481,40 @@
     }
     .panel-header { color: #fff1d2; }
     #evPanel { border: 0; background: transparent; }
-    body:not(.checker-mode) #evPanel:not(.open) { display: none !important; }
+    #evPanel:not(.open) { display: none !important; }
+    #evPanel.open {
+      position: fixed;
+      z-index: 62;
+      inset-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
+      top: 50%;
+      transform: translateY(-50%);
+      width: min(630px, calc(100% - 20px));
+      max-height: calc(100dvh - 32px);
+      margin-inline: auto;
+      padding: 14px;
+      display: flex !important;
+      flex-direction: column;
+      gap: 9px;
+      border: 1px solid #7192c5;
+      border-radius: 16px;
+      background: #112b61;
+      box-shadow: 0 18px 55px #020817a6;
+    }
+    .ev-heading, .ev-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    #evPanel > :not(.panel-body) { flex: none; }
+    .ev-heading h2 { margin: 0; color: #fff0d1; font: 700 21px/1.12 Georgia, serif; }
+    .ev-heading #evPanelToggle { width: auto; height: 44px; min-width: 66px; text-align: center; }
+    .ev-toolbar { justify-content: flex-start; flex-wrap: wrap; }
+    .ev-toolbar button { min-height: 44px; }
+    .ev-toolbar button[aria-pressed="true"] { background: var(--gold); color: var(--ink); }
+    .ev-toolbar button:disabled { opacity: .52; cursor: default; }
+    #evChangeGame { margin-inline-start: auto; }
+    #evLockNote { color: var(--muted); font-size: 12px; }
     #evPanel .panel-header {
       height: 39px;
       padding-inline: 10px;
@@ -1497,7 +1530,14 @@
       background: #0a235f;
       border: 1px solid #7191cb;
       border-radius: 10px;
+      min-height: 0;
+      max-height: none;
+      margin: 0;
+      overscroll-behavior: contain;
     }
+    #evPanel .pay-marquee[hidden], .ev-view[hidden] { display: none !important; }
+    .ev-table thead th { position: sticky; top: 0; z-index: 1; background: #1d407f; }
+    .ev-table thead small { display: block; color: var(--muted); font-size: 9px; }
     .pay-marquee { padding: 4px 6px; border: none; background: transparent; }
     .pay-marquee .pt-row { gap: 4px; border-bottom: 1px solid #7997ba42; }
     .pt-hand, .pt-coin { background: transparent; padding: 4px 2px; border: 0; color: var(--text); }
@@ -1673,7 +1713,7 @@
     }
 
     /* The menu scrolls independently of the anchored playfield. */
-    body.menu-open { overflow-y: hidden; }
+    body.menu-open, body.pays-open { overflow-y: hidden; }
     .settings-panel.open {
       top: calc(var(--app-top) + var(--header-height) + 2px);
       width: min(514px, calc(100vw - 24px));
@@ -1699,7 +1739,7 @@
       border-bottom: 1px solid #7290b3;
     }
     .settings-heading button { min-width: 56px; min-height: 44px; }
-    #settingsBackdrop {
+    #settingsBackdrop, #evBackdrop {
       position: fixed;
       inset: 0;
       z-index: 59;
@@ -1709,6 +1749,7 @@
       background: #0209119c;
       touch-action: none;
     }
+    #evBackdrop { z-index: 61; }
     body.quiz-list-view .machine-paytable, body.quiz-list-view .machine-readout { display: none; }
     .settings-panel h2 {
       margin: 0;
@@ -1739,7 +1780,8 @@
     }
     .bet-group { min-width: 0; flex-wrap: wrap; }
     .bet-lbl { min-width: 58px; }
-    .denom-custom { width: 80px; }
+    .denom-entry { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); font-size: 11px; }
+    .denom-custom { width: 70px; }
     .denom-error { color: #ffd0cd; font-size: 12px; }
     .denom-error:empty { display: none; }
     .bet-total { color: #ffe1a0; text-shadow: none; font-size: 12px; }
@@ -1763,12 +1805,47 @@
       border: 1px solid #4a6686;
     }
     .settings-panel .stat-lbl { font-size: clamp(8px, 2.4vw, 10px); letter-spacing: 0; }
+    .settings-panel .stat-val { font-size: clamp(11px, 3.7vw, 15px); white-space: normal; overflow-wrap: anywhere; }
+    @media (max-width: 480px) {
+      .settings-panel .stats-bar { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .settings-panel .stat-cell:last-child { grid-column: 1 / -1; border-top: 1px solid #5477a972; padding-top: 6px; }
+    }
+    .settings-section-title {
+      margin: 0;
+      padding-top: 8px;
+      border-top: 1px solid #6f91b762;
+      color: #fff0d1;
+      font-size: 14px;
+    }
     .custom-pt-editor > summary { cursor: pointer; min-height: 44px; padding: 12px 0; color: var(--gold); font-weight: 800; }
     .custom-pt-box { padding-block: 10px; }
     .custom-pt-actions { gap: 8px; }
 
     .quiz-menu { gap: 8px; }
-    .quiz-card { text-align: left; }
+    .quiz-card {
+      position: relative;
+      min-height: 56px;
+      padding-inline-end: 28px;
+      text-align: left;
+      background: linear-gradient(145deg, #193d82, #12295b);
+    }
+    .quiz-card::after {
+      content: "›";
+      position: absolute;
+      inset-inline-end: 11px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #ffe1a5;
+      font-size: 21px;
+      line-height: 1;
+    }
+    .quiz-card-title { font-size: 14px; }
+    .quiz-card-sub { font: 12px/1.3 var(--font); color: var(--muted); }
+    .quiz-section-title { margin: 8px 0 0; }
+    .quiz-card.resume-quiz { border-color: #e5ba6f; }
+    .empty-state { padding: 18px 12px; }
+    .empty-state .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+    .empty-actions button { min-height: 44px; }
     .royal-rules {
       border: 1px solid #6f91b7;
       border-radius: var(--radius);
@@ -1849,6 +1926,14 @@
       .verdict:has(.memory-hint) { gap: 1px; }
     }
     @media (max-width: 600px) and (orientation: portrait) {
+      #evPanel.open {
+        inset: auto 0 0;
+        transform: none;
+        width: 100%;
+        max-height: min(84dvh, 660px);
+        padding-bottom: max(14px, env(safe-area-inset-bottom));
+        border-radius: 16px 16px 0 0;
+      }
       body.hand-in-play .app {
         --app-top: max(8px, env(safe-area-inset-top, 0px));
         --play-bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 8px));
@@ -1859,7 +1944,7 @@
         min-block-size: calc(100svh - var(--app-top) - var(--play-bottom)
           - var(--header-height) - var(--mode-tabs-height) - var(--draw-height) - 3 * var(--app-gap));
       }
-      body.hand-in-play .table-area { margin-block-start: auto; }
+      body.hand-in-play .verdict { margin-block-start: auto; }
     }
     @media (max-width: 600px) and (max-height: 600px) and (orientation: portrait) {
       body.hand-in-play .app {
@@ -1883,6 +1968,14 @@
       }
       body.hand-in-play #modePanel { gap: 3px; }
       body.hand-in-play .table-area { padding-bottom: 5px; }
+    }
+    @media (min-width: 720px) {
+      .app { max-width: 640px; }
+      .quiz-menu.open {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .quiz-menu > :not(.quiz-card), .quiz-menu > .resume-quiz { grid-column: 1 / -1; }
     }
 </style>
 </head>
@@ -1919,12 +2012,14 @@
         <div class="bet-group">
           <label class="bet-lbl" for="denomSelect">Per coin</label>
           <select id="denomSelect" class="denom-select" aria-label="Bet per coin"></select>
-          <input id="denomCustom" class="denom-custom" type="number" min="0.01" max="10000" step="0.01" inputmode="decimal" aria-label="Custom bet per coin in dollars" aria-describedby="denomError" title="Custom $/coin" />
+          <label class="denom-entry" for="denomCustom">Custom $
+            <input id="denomCustom" class="denom-custom" type="number" min="0.01" max="10000" step="0.01" inputmode="decimal" aria-label="Custom bet per coin in dollars" aria-describedby="denomError" /></label>
         </div>
         <div id="denomError" class="denom-error" role="status"></div>
         <div class="bet-total" id="betTotal"></div>
       </section>
       <section class="rtp-line" id="rtpLine" aria-label="Theoretical return and standard deviation"></section>
+      <h3 class="settings-section-title">Practice</h3>
       <div>
         <label class="setting-label" for="drillSelect">Trainer drilling <span id="drillDue" style="color:var(--muted);"></span></label>
         <select id="drillSelect" class="game-select">
@@ -1934,11 +2029,8 @@
           <option value="mistakes">Mistakes only</option>
         </select>
       </div>
-      <div class="settings-actions">
-        <span style="font-size:11px;color:var(--muted);" id="resetScopeLabel">Stats segmented per game × mode</span>
-        <button type="button" class="btn-sm" id="soundToggleBtn" aria-pressed="true">SOUND ON</button>
-        <button type="button" class="btn-sm danger" id="resetStatsBtn">Reset current stats</button>
-      </div>
+      <div><button type="button" class="btn-sm" id="soundToggleBtn" aria-pressed="true">SOUND ON</button></div>
+      <h3 class="settings-section-title">Progress</h3>
       <section class="stats-bar" aria-label="Session and lifetime stats">
         <div class="stat-cell">
           <span class="stat-val" id="statHands">0</span>
@@ -1961,6 +2053,10 @@
           <span class="stat-lbl">EV Lost</span>
         </div>
       </section>
+      <div class="settings-actions">
+        <span style="font-size:11px;color:var(--muted);" id="resetScopeLabel">Stats segmented per game × mode</span>
+        <button type="button" class="btn-sm danger" id="resetStatsBtn">Reset current stats</button>
+      </div>
       <section class="panel" id="logPanel">
         <button type="button" class="panel-header" id="logPanelToggle" aria-expanded="false">
           <span>Mistake Log (<span id="logCount">0</span>)</span>
@@ -2011,7 +2107,7 @@
             <div class="pt-field"><label for="pt_jb">JoB</label><input id="pt_jb" type="number" min="0" step="1" /></div>
           </div>
           <div class="custom-pt-actions">
-          <span style="font-size:11px;color:var(--muted);" id="customPtSavedMsg" role="status">Saved automatically in localStorage</span>
+          <span style="font-size:11px;color:var(--muted);" id="customPtSavedMsg" role="status"></span>
             <button type="button" class="btn-sm" id="applyCustomPtBtn" style="border-color:var(--ok);color:#34d399;">Save &amp; Apply</button>
           </div>
         </div>
@@ -2053,7 +2149,7 @@
         <button type="button" class="machine-paytable-toggle" id="evsBtn" aria-expanded="false" aria-controls="evPanelBody">
           SEE PAYS / EVs <span aria-hidden="true">▾</span>
         </button>
-        <section class="machine-pays" id="machinePays" aria-label="Paytable"></section>
+        <section class="machine-pays" id="machinePays" role="table" aria-label="Current payouts in credits"></section>
       </div>
 
       <section class="verdict" id="verdictBox" aria-live="polite">
@@ -2068,15 +2164,19 @@
       <div class="machine-readout" role="group" aria-label="Current wager"><span class="mr-game" id="mrGame">JACKS OR BETTER</span><span class="mr-bet" id="mrBet">BET 6</span><span class="mr-denom" id="mrDenom">$1</span></div>
 
       <div class="empty-state" id="replayEmptyState">
-        <strong>No saved mistakes to replay</strong>
+        <strong id="replayEmptyTitle">No saved mistakes to replay</strong>
         <span>Incorrect holds in Trainer and Quiz are saved here for practice.</span>
+        <div class="empty-actions">
+          <button type="button" class="btn btn-primary" id="replayToTrainer">Go to Trainer</button>
+          <button type="button" class="btn btn-secondary" id="replayChangeWager" hidden>Change wager</button>
+        </div>
       </div>
 
       <div class="checker-wrap" id="checkerWrap">
         <div class="checker-grid" id="checkerGrid" role="group" aria-label="Full deck, pick five cards"></div>
         <div class="checker-actions">
           <button type="button" class="btn btn-secondary" id="checkerClearBtn">Clear</button>
-          <button type="button" class="btn btn-secondary" id="checkerEvsBtn" aria-expanded="false" aria-controls="evPanelBody">EVs</button>
+          <button type="button" class="btn btn-secondary" id="checkerEvsBtn" aria-expanded="false" aria-controls="evPanelBody">Pays / EVs</button>
         </div>
       </div>
     </main>
@@ -2089,33 +2189,42 @@
     </section>
 
     <section class="hold-explanation" id="holdExplanation" aria-labelledby="holdExplanationTitle" hidden>
-      <h2 id="holdExplanationTitle" tabindex="-1">Why this hold wins</h2>
+      <div class="ev-heading"><h2 id="holdExplanationTitle" tabindex="-1">Why this hold wins</h2>
+        <button type="button" class="btn-sm" data-return-review>Back to hand</button></div>
       <p id="holdExplanationDetail"></p>
       <p><strong>Remember</strong> <span id="holdExplanationRule"></span></p>
     </section>
     <section class="pair-review" id="pairReview" aria-label="Pair EV comparison" hidden></section>
 
-    <section class="panel" id="evPanel">
-      <button type="button" class="panel-header" id="evPanelToggle" aria-expanded="false" aria-controls="evPanelBody">
-        <span id="evPanelTitle">Paytable</span>
-        <span id="evLockNote">EVs unlock after DRAW</span>
-        <span id="evTimeTag"></span>
-      </button>
+    <button type="button" id="evBackdrop" tabindex="-1" aria-hidden="true" hidden></button>
+    <section class="panel" id="evPanel" role="dialog" aria-modal="true" aria-labelledby="evPanelTitle">
+      <div class="ev-heading">
+        <h2 id="evPanelTitle">Paytable</h2>
+        <button type="button" class="panel-header" id="evPanelToggle">Close</button>
+      </div>
+      <div class="ev-toolbar" role="group" aria-label="Payout and expected value views">
+        <button type="button" id="evShowPays" class="btn-sm" aria-pressed="true">Pays</button>
+        <button type="button" id="evShowChart" class="btn-sm" aria-pressed="false">Hold EVs</button>
+        <button type="button" id="evChangeGame" class="btn-sm">Change game</button>
+      </div>
+      <span id="evLockNote">EVs unlock after DRAW</span>
       <div class="panel-body" id="evPanelBody">
-        <section class="pay-marquee" id="payMarquee" title="Paytable — tap to change game" aria-label="Paytable, 1 to 5 coins"></section>
+        <section class="pay-marquee" id="payMarquee" role="table" aria-label="Paytable, 1 to 5 coins"></section>
+        <div class="ev-view" id="evChartView" hidden>
         <table class="ev-table" id="evTable">
           <thead>
             <tr>
               <th>Hold</th>
-              <th class="num">EV/coin</th>
-              <th class="num">Cost</th>
+              <th class="num">EV / coin<small>$ / hand</small></th>
+              <th class="num">Loss / coin<small>$ / hand</small></th>
             </tr>
           </thead>
           <tbody id="evTableBody"></tbody>
         </table>
         <div class="ev-meta">
           <span id="evBestNote"></span>
-          <span id="evEnumNote">Exact enumeration</span>
+          <span id="evTimeTag"></span>
+        </div>
         </div>
       </div>
     </section>
@@ -3363,7 +3472,7 @@
 
     function saveState() {
       saveRevision += 1;
-      const quizCheckpoint = captureQuizCheckpoint();
+      const quizCheckpoint = captureQuizCheckpoint() ?? appState.quizCheckpoint ?? null;
       const snapshot = { ...appState, saveRevision, quizCheckpoint };
       const serialized = JSON.stringify(snapshot);
       let savedLocally = false;
@@ -3398,8 +3507,6 @@
     // 6. APP STATE & UI REFERENCES
     // =========================================================================
     const appState = loadState();
-    const savedQuizCheckpoint = appState.quizCheckpoint;
-    delete appState.quizCheckpoint;
     syncCustomPaytable(appState.customPay, appState.customStp);
     let pendingCustomStp = appState.customStp; // unsaved custom-type selection; persisted only on Save & Apply
     let checkerHand = []; // array of 0..5 picked card ints (0..51)
@@ -3450,6 +3557,8 @@
       dealtWinner: document.getElementById("dealtWinner"),
       cardsGrid: document.getElementById("cardsGrid"),
       replayEmptyState: document.getElementById("replayEmptyState"),
+      replayEmptyTitle: document.getElementById("replayEmptyTitle"),
+      replayChangeWager: document.getElementById("replayChangeWager"),
       verdictBox: document.getElementById("verdictBox"),
       verdictContent: document.getElementById("verdictContent"),
       checkBtn: document.getElementById("checkBtn"),
@@ -3458,6 +3567,12 @@
       evPanelBody: document.getElementById("evPanelBody"),
       evPanelToggle: document.getElementById("evPanelToggle"),
       evPanelTitle: document.getElementById("evPanelTitle"),
+      evBackdrop: document.getElementById("evBackdrop"),
+      evShowPays: document.getElementById("evShowPays"),
+      evShowChart: document.getElementById("evShowChart"),
+      evChangeGame: document.getElementById("evChangeGame"),
+      evChartView: document.getElementById("evChartView"),
+      payMarquee: document.getElementById("payMarquee"),
       evLockNote: document.getElementById("evLockNote"),
       evTimeTag: document.getElementById("evTimeTag"),
       evTableBody: document.getElementById("evTableBody"),
@@ -3764,7 +3879,7 @@
         btn.className = "picker-card " + (SUIT_RED[s] ? "red" : "black");
         btn.innerHTML = `<span class="picker-rank">${r === 8 ? "10" : RANKS[r]}</span><span class="picker-suit-ico" aria-hidden="true">${SUIT_SVG[s]}</span>`;
         btn.setAttribute("aria-label", cardName(c));
-        btn.addEventListener("click", () => pickCheckerCard(c));
+        btn.addEventListener("click", event => pickCheckerCard(c, event?.detail === 0));
         row.appendChild(btn);
         pickerButtons[c] = btn;
       }
@@ -3923,12 +4038,12 @@
         rows.push(["FULL HOUSE", p.fh], ["FLUSH", p.fl], ["STRAIGHT", p.st],
                   ["3 OF A KIND", p.tr], ["TWO PAIR", p.tp], ["JACKS OR BETTER", p.jb]);
         const fmt = (x) => Number.isInteger(x) ? String(x) : x.toFixed(1);
-        let html = `<div class="pt-row pt-head"><span class="pt-hand">${isStp ? "6 COINS" : cols[0] + (cols[0] === 1 ? " COIN" : " COINS")}</span>` +
-          cols.map(n => `<span class="pt-coin${n === appState.coins ? " pt-max" : ""}">PAYS</span>`).join("") + `</div>`;
+        let html = `<div class="pt-row pt-head" role="row"><span class="pt-hand" role="columnheader">${isStp ? "6 COINS" : cols[0] + (cols[0] === 1 ? " COIN" : " COINS")}</span>` +
+          cols.map(n => `<span class="pt-coin${n === appState.coins ? " pt-max" : ""}" role="columnheader">PAYS</span>`).join("") + `</div>`;
         for (const [name, v, highlighted] of rows) {
           const vals = Array.isArray(v) ? v : cols.map(c => total(v, c));
-          html += `<div class="pt-row${highlighted ? " pay-highlight" : ""}"><span class="pt-hand">${name}</span>` +
-            vals.map((x, i) => `<span class="pt-coin${cols[i] === appState.coins ? " pt-max" : ""}">${fmt(x)}</span>`).join("") + `</div>`;
+          html += `<div class="pt-row${highlighted ? " pay-highlight" : ""}" role="row"><span class="pt-hand" role="rowheader">${name}</span>` +
+            vals.map((x, i) => `<span class="pt-coin${cols[i] === appState.coins ? " pt-max" : ""}" role="cell">${fmt(x)}</span>`).join("") + `</div>`;
         }
         mq.innerHTML = html;
       }
@@ -3946,8 +4061,8 @@
                    ["3 of a Kind", p.tr * mult], ["Two Pair", p.tp * mult], ["Jacks or Better", p.jb * mult]);
         const half = Math.ceil(prows.length / 2);
         const col = (arr) => arr.map(([n, v, highlighted]) =>
-          `<div class="mp-row${highlighted ? " pay-highlight" : ""}"><span class="mp-hand">${n}</span><span class="mp-pay">${v}</span></div>`).join("");
-        mp.innerHTML = `<div class="mp-col">${col(prows.slice(0, half))}</div><div class="mp-col">${col(prows.slice(half))}</div>`;
+          `<div class="mp-row${highlighted ? " pay-highlight" : ""}" role="row"><span class="mp-hand" role="rowheader">${n}</span><span class="mp-pay" role="cell">${v}</span></div>`).join("");
+        mp.innerHTML = `<div class="mp-col" role="rowgroup">${col(prows.slice(0, half))}</div><div class="mp-col" role="rowgroup">${col(prows.slice(half))}</div>`;
         const mrG = document.getElementById("mrGame");
         if (mrG) mrG.textContent = isStp2 ? "SUPER TRIPLE PLAY" : pt.shortLabel.toUpperCase();
       }
@@ -3965,7 +4080,7 @@
           customOpt.value = "custom";
           el.gameSelect.appendChild(customOpt);
         }
-        customOpt.textContent = PAYTABLE_MAP["custom"].label;
+        customOpt.textContent = isStpPt(pt) ? "Custom Super Triple Play" : "Custom paytable";
         el.gameSelect.value = "custom";
       } else if (customOpt) {
         customOpt.remove();
@@ -3982,7 +4097,7 @@
           const b = document.createElement("button");
           b.type = "button"; b.className = "coin-btn"; b.textContent = String(n);
           b.dataset.coins = String(n);
-          b.setAttribute("aria-label", n + " coins");
+          b.setAttribute("aria-label", n + (n === 1 ? " coin" : " coins"));
           b.addEventListener("click", () => setBet(n, appState.denom));
           coinBtns.appendChild(b);
         }
@@ -4026,6 +4141,7 @@
           // 6 coins is the only bet (buttons 1-5 hidden).
           b.style.display = (n > maxCoins || (maxCoins === 6 && n < 6)) ? "none" : "";
           b.classList.toggle("active", n === appState.coins);
+          b.setAttribute("aria-pressed", n === appState.coins ? "true" : "false");
         }
       }
       const sel = document.getElementById("denomSelect");
@@ -4099,8 +4215,8 @@
       const dd = document.getElementById("drillDue");
       const wagerMistakes = mistakesForWager().length;
       if (dd) dd.textContent = mCount ? `· ${dueMistakes().length} due, ${wagerMistakes} available at this wager (${mCount} total)` : "· no mistakes logged yet";
-      el.replayBadge.textContent = String(mCount);
-      el.replayBadge.style.display = mCount > 0 ? "inline-block" : "none";
+      el.replayBadge.textContent = String(wagerMistakes);
+      el.replayBadge.style.display = wagerMistakes > 0 ? "inline-block" : "none";
       el.logCount.textContent = String(mCount);
     }
 
@@ -4218,18 +4334,23 @@
     }
 
     let paysOpen = false; // SEE PAYS toggled on (paytable visible)
-    let evReturnScrollY = null;
+    let evShowingPayouts = true;
     function evUnlocked() {
       return appState.mode === "checker"
         ? checkerHand.length === 5
         : checked && !(pairedQuizActive() && firstPairHand());
     }
     function syncEvPanel() {
-      // Pre-grade SEE PAYS shows the paytable only; the EV chart unlocks
-      // after DRAW grading or when Checker has a complete hand.
       const hasEvChart = currentHand.length === 5 && evUnlocked();
-      const showEvs = paysOpen && hasEvChart;
-      el.evPanelTitle.textContent = hasEvChart ? "Exact Hold EVs (all 32 holds)" : "Paytable";
+      if (!hasEvChart) evShowingPayouts = true;
+      const showEvs = paysOpen && hasEvChart && !evShowingPayouts;
+      el.evPanelTitle.textContent = showEvs ? "Exact Hold EVs" : "Paytable";
+      el.payMarquee.hidden = showEvs;
+      el.evChartView.hidden = !showEvs;
+      el.evShowPays.setAttribute("aria-pressed", showEvs ? "false" : "true");
+      el.evShowChart.setAttribute("aria-pressed", showEvs ? "true" : "false");
+      el.evShowChart.disabled = !hasEvChart;
+      el.evChangeGame.disabled = quizWagerLocked();
       el.evLockNote.hidden = hasEvChart;
       el.evLockNote.textContent = appState.mode === "checker" ? "Select 5 cards for EVs" : "EVs unlock after DRAW";
       if (pairedQuizActive()) el.evLockNote.textContent = "EVs unlock after both hands";
@@ -4245,7 +4366,7 @@
       el.checkerEvsBtn.classList.toggle("active", paysOpen);
       el.evsBtn.setAttribute("aria-expanded", paysOpen ? "true" : "false");
       el.checkerEvsBtn.setAttribute("aria-expanded", paysOpen ? "true" : "false");
-      el.evPanelToggle.setAttribute("aria-expanded", paysOpen ? "true" : "false");
+      el.evBackdrop.hidden = !paysOpen;
       if (showEvs) renderEvTable();
       syncAndroidBackHandler();
     }
@@ -4363,14 +4484,19 @@
       evaluateCheckerHand();
     }
 
-    function pickCheckerCard(c) {
+    function pickCheckerCard(c, keyboard = false) {
       if (appState.mode !== "checker" || checkerHand.length === 5 || checkerHand.includes(c)) return;
       const focusWasOnPicker = el.checkerGrid.contains(document.activeElement);
       checkerHand.push(c);
       playSound("click");
       refreshCheckerHand();
-      if (focusWasOnPicker && checkerHand.length === 5) {
+      if (!focusWasOnPicker) return;
+      if (checkerHand.length === 5) {
         el.checkerEvsBtn.focus({ preventScroll: true });
+      } else if (keyboard) {
+        const deck = [...el.checkerGrid.querySelectorAll(".picker-card")];
+        const next = deck.indexOf(pickerButtons[c]) + 1;
+        [...deck.slice(next), ...deck.slice(0, next)].find(button => !button.disabled)?.focus();
       }
     }
 
@@ -4480,6 +4606,32 @@
 
     function renderQuizMenu() {
       el.quizMenu.innerHTML = "";
+      const paused = appState.quizCheckpoint;
+      const pausedTitle = paused?.packId === "cross" ? "Cross Trainer" : QUIZ_PACKS.find(pack => pack.id === paused?.packId)?.title;
+      if (pausedTitle) {
+        const pausedGame = PAYTABLE_MAP[paused.gameId]?.shortLabel;
+        const savedWager = pausedGame && Number.isInteger(paused.coins)
+          ? ` · ${pausedGame}, ${paused.coins} ${paused.coins === 1 ? "coin" : "coins"}`
+          : "";
+        const resume = document.createElement("button");
+        resume.type = "button";
+        resume.className = "quiz-card resume-quiz";
+        resume.innerHTML = `<div><div class="quiz-card-title">Resume ${pausedTitle}</div><div class="quiz-card-sub"></div></div>`;
+        const detail = resume.querySelector(".quiz-card-sub");
+        detail.textContent = "Continue from your saved hand" + savedWager;
+        resume.addEventListener("click", () => {
+          if (restoreQuizCheckpoint(paused)) {
+            saveState();
+            focusQuizView(el.quizRunTitle);
+          } else {
+            detail.textContent = savedWager
+              ? "Use the saved payout schedule to resume" + savedWager
+              : "Use the paytable and coin bet from the saved round to resume it.";
+            detail.setAttribute("role", "status");
+          }
+        });
+        el.quizMenu.appendChild(resume);
+      }
       el.quizMenu.appendChild(renderRoyalRules());
       const sections = [
         { id: "beginner", label: "Beginner" },
@@ -4489,7 +4641,7 @@
         { id: "more", label: "More" }
       ];
       for (const sec of sections) {
-        const hdr = document.createElement("div");
+        const hdr = document.createElement("h2");
         hdr.className = "quiz-section-title";
         hdr.textContent = sec.label;
         el.quizMenu.appendChild(hdr);
@@ -4503,8 +4655,9 @@
           const isPerfected = pack.total > 0 && typeof best === "number" && best >= pack.total;
           if (isPerfected) btn.classList.add("perfected");
 
+          const available = pack.mistakes ? mistakesForWager().length : 0;
           let subTxt = pack.mistakes
-            ? `${pack.total} hands · ${mistakesForWager().length} available at this wager`
+            ? `${pack.total} hands · ${available ? available + " mistakes available" : "Close-call practice at this wager"}`
             : `Continuous · ${templatePoolIndices().length} templates${appState.gameId === "stp_jacks" ? "" : " (STP flips excluded on this paytable)"}`;
           if (pack.total > 0 && !pack.mistakes) {
             subTxt = pack.paired
@@ -4609,6 +4762,7 @@
       }
       const firstHand = generateCrossHand();
       if (!firstHand) return CROSS_NO_HAND;
+      appState.quizCheckpoint = null;
       playSound("nav");
       crossActive = true;
       crossHands = 0; crossCorrect = 0; crossStreak = 0; crossBestStreak = 0;
@@ -4682,6 +4836,7 @@
 
     function startQuizPack(pack) {
       playSound("nav");
+      appState.quizCheckpoint = null;
       crossActive = false; crossKnownBestMask = null;
       if (pack.section === "stp" && appState.gameId !== "stp_jacks") {
         // Flip decisions are only correct on Royal STP Jacks: force it.
@@ -4712,6 +4867,8 @@
 
     function showQuizMenu() {
       const leavingQuiz = quizView === "run";
+      if (paysOpen) toggleEvPanel(null, false);
+      if (leavingQuiz) pauseQuiz();
       crossActive = false; crossKnownBestMask = null;
       quizView = "menu";
       activeQuizPack = null;
@@ -4730,6 +4887,8 @@
     }
 
     function finishQuizPack() {
+      if (paysOpen) toggleEvPanel(null, false);
+      appState.quizCheckpoint = null;
       quizView = "done";
       playSound("finish");
       const pack = activeQuizPack;
@@ -4765,13 +4924,19 @@
       if (!quizWagerLocked() || !activeQuizPack || !isValidHand(currentHand)) return null;
       return {
         version: 1, packId: activeQuizPack.id, gameId: appState.gameId, coins: appState.coins,
+        payoutBasis: mistakePayoutBasis(),
         handIndex: quizRunHandIdx, correct: quizRunCorrect, evLost: quizRunEvLost,
-        hand: currentHand, heldMask, checked, queue: quizQueue, seen: [...quizSeenHands], drill: currentDrill,
+        hand: currentHand.slice(), heldMask, checked, queue: quizQueue.slice(), seen: [...quizSeenHands], drill: currentDrill,
         pairs: activeQuizPack.paired ? quizPairRun.map(pair => pair.deal) : null,
         firstHold: activeQuizPack.paired ? quizPairFirstHold : 0,
         cross: crossActive ? { reference: crossKnownId, referenceMask: crossKnownBestMask, hands: crossHands,
           correct: crossCorrect, streak: crossStreak, bestStreak: crossBestStreak } : null
       };
+    }
+
+    function pauseQuiz() {
+      const checkpoint = captureQuizCheckpoint();
+      if (checkpoint) appState.quizCheckpoint = { ...checkpoint, paused: true };
     }
 
     function saveQuizCheckpoint() {
@@ -4811,6 +4976,7 @@
     function restoreQuizCheckpoint(saved) {
       if (appState.mode !== "quiz" || saved?.version !== 1 || saved.gameId !== appState.gameId ||
           saved.coins !== appState.coins || !isValidHand(saved.hand) ||
+          (saved.payoutBasis && saved.payoutBasis !== mistakePayoutBasis()) ||
           !isIndex(saved.handIndex, Number.MAX_SAFE_INTEGER - 2) || !isIndex(saved.correct, saved.handIndex + 2) ||
           !Number.isFinite(saved.evLost) || saved.evLost < 0 || !isIndex(saved.heldMask, 32) ||
           typeof saved.checked !== "boolean" || !Array.isArray(saved.queue) ||
@@ -4827,17 +4993,22 @@
           pairs[Math.floor(saved.handIndex / 2)].hands[saved.handIndex % 2].join() !== saved.hand.join()))) return false;
 
       activeQuizPack = pack;
+      appState.quizCheckpoint = null;
       quizView = "run";
       quizRunHandIdx = saved.handIndex;
       quizRunCorrect = saved.correct;
       quizRunEvLost = saved.evLost;
       quizQueue = saved.queue;
+      quizSeenHands.clear();
       for (const key of saved.seen) quizSeenHands.add(key);
       quizPairRun = pairs;
       quizPairFirstHold = pack.paired ? saved.firstHold : 0;
       currentHand = saved.hand;
       heldMask = saved.heldMask;
       checked = saved.checked;
+      currentEval = null;
+      currentDrill = null;
+      checkingLock = false;
       const drill = saved.drill;
       if (drill && ["quiz", "retest", "similar", "neartie", "cross"].includes(drill.kind)) {
         currentDrill = { kind: drill.kind, entryId: typeof drill.entryId === "string" && drill.entryId.length <= 128 ? drill.entryId : null };
@@ -4863,7 +5034,6 @@
         setIdleVerdict();
       } else if (pairedQuizActive()) {
         if (firstPairHand()) {
-          renderCards(0);
           renderLockedPairHand();
         } else showPairGrade(...currentPairGrades());
       } else {
@@ -5250,7 +5420,7 @@
       if (!hint) return "";
       el.holdExplanationDetail.textContent = hint.detail;
       el.holdExplanationRule.textContent = hint.rule;
-      return `<button type="button" class="hint-summary" aria-controls="holdExplanation"><span>${hint.title}</span><span>Why?</span></button>`;
+      return `<button type="button" class="hint-summary" data-review="holdExplanation" aria-controls="holdExplanation"><span>${hint.title}</span><span>Why?</span></button>`;
     }
 
     function hintCards(cards) {
@@ -5561,8 +5731,12 @@
           el.replayEmptyState.style.display = "block";
           el.verdictBox.className = "verdict";
           el.verdictBox.replaceChildren();
-          el.replayEmptyState.querySelector("span").textContent = appState.mistakes.length
-            ? "Choose the paytable and coin bet used for your mistakes."
+          const hasMistakes = appState.mistakes.length > 0;
+          el.replayEmptyTitle.textContent = hasMistakes ? "No mistakes for this wager" : "No saved mistakes to replay";
+          el.replayChangeWager.hidden = !hasMistakes;
+          const savedGames = [...new Set(appState.mistakes.map(entry => PAYTABLE_MAP[entry.gameId].shortLabel))];
+          el.replayEmptyState.querySelector("span").textContent = hasMistakes
+            ? `Saved hands are available in ${savedGames.join(", ")}. Match their paytable and coin bet.`
             : "Incorrect holds in Trainer and Quiz are saved here for practice.";
           updateCheckButton();
           syncEvPanel();
@@ -5696,8 +5870,10 @@
       el.verdictBox.className = score === 2 ? "verdict correct" : score === 0 ? "verdict mistake" : "verdict checker";
       el.verdictBox.innerHTML = `<div class="verdict-title"><span>Pair result</span><span>${score}/2 correct</span></div>` +
         `<div class="verdict-detail">A ${result(a)} · B ${result(b)}</div>` +
-        `<div class="pair-hint"><strong>Remember</strong> ${rule}</div>`;
-      el.pairReview.innerHTML = `<h2>Pair comparison</h2><p class="pair-hint">${explanation}</p>` +
+        `<div class="pair-hint"><strong>Remember</strong> ${rule}</div>` +
+        `<button type="button" class="hint-summary" data-review="pairReview" aria-controls="pairReview">Review pair EVs</button>`;
+      el.pairReview.innerHTML = `<div class="ev-heading"><h2 tabindex="-1">Pair comparison</h2>` +
+        `<button type="button" class="btn-sm" data-return-review>Back to hand</button></div><p class="pair-hint">${explanation}</p>` +
         `<p>Expected payout in credits per six-coin hand</p>` +
         `<table><thead><tr><th scope="col">Hold</th><th scope="col">A · ${swapA}</th><th scope="col">B · ${swapB}</th></tr></thead><tbody>` +
         `<tr><th scope="row">${holdA}</th><td class="pair-win">${ev(a.bestRow)}<small>Best A</small></td><td>${ev(aOnB)}</td></tr>` +
@@ -5738,6 +5914,7 @@
     }
 
     function renderLockedPairHand() {
+      renderCards(0);
       el.dealtWinner.textContent = "";
       el.verdictBox.className = "verdict";
       el.verdictBox.innerHTML = `<div class="verdict-idle">Hand A locked</div><div class="verdict-detail">Results after Hand B</div>`;
@@ -5861,38 +6038,70 @@
     }
 
     el.checkBtn.addEventListener("click", activateHandAction);
+    let reviewReturnFocus = null;
+    let reviewReturnScroll = 0;
     el.verdictBox.addEventListener("click", event => {
-      if (!event.target.closest(".hint-summary") || el.holdExplanation.hidden) return;
-      el.holdExplanation.querySelector("h2").focus({ preventScroll: true });
-      el.holdExplanation.scrollIntoView({ block: "nearest" });
+      const opener = event.target.closest("[data-review]");
+      const panel = opener && document.getElementById(opener.dataset.review);
+      if (!panel || panel.hidden) return;
+      reviewReturnFocus = opener;
+      reviewReturnScroll = window.scrollY;
+      panel.querySelector("h2").focus({ preventScroll: true });
+      panel.scrollIntoView({ block: "start" });
     });
+    for (const panel of [el.holdExplanation, el.pairReview]) {
+      panel.addEventListener("click", event => {
+        if (!event.target.closest("[data-return-review]")) return;
+        if (reviewReturnFocus?.isConnected) {
+          window.scrollTo({ top: reviewReturnScroll });
+          reviewReturnFocus.focus({ preventScroll: true });
+        } else el.checkBtn.focus();
+      });
+    }
     let evReturnFocus = null;
-    function toggleEvPanel(opener = document.activeElement) {
+    function toggleEvPanel(opener = document.activeElement, restoreFocus = true) {
       if (el.evPanel.style.display === "none") return;
       endCardDrag();
       paysOpen = !paysOpen;
+      if (paysOpen) evShowingPayouts = !evUnlocked();
       playSound("nav");
       syncEvPanel();
+      for (const node of el.evPanel.parentElement.children) {
+        if (node !== el.evPanel && node !== el.evBackdrop) node.inert = paysOpen;
+      }
       if (paysOpen) {
         evReturnFocus = opener;
         el.evPanelBody.scrollTop = 0;
-        const scrollBeforeOpen = window.scrollY;
         el.evPanelToggle.focus({ preventScroll: true });
-        el.evPanel.scrollIntoView({ block: "nearest" });
-        evReturnScrollY = scrollBeforeOpen;
       } else {
-        if (evReturnFocus instanceof HTMLElement && evReturnFocus !== document.body) {
+        if (restoreFocus && evReturnFocus instanceof HTMLElement && evReturnFocus !== document.body) {
           evReturnFocus.focus({ preventScroll: true });
         }
-        if (evReturnScrollY !== null) window.scrollTo({ top: evReturnScrollY });
         evReturnFocus = null;
-        evReturnScrollY = null;
       }
     }
     el.evsBtn.addEventListener("click", () => toggleEvPanel(el.evsBtn));
     el.checkerEvsBtn.addEventListener("click", () => toggleEvPanel(el.checkerEvsBtn));
     el.evPanelToggle.addEventListener("click", () => toggleEvPanel(el.evPanelToggle));
+    el.evBackdrop.addEventListener("click", () => toggleEvPanel());
+    for (const [button, showPays] of [[el.evShowPays, true], [el.evShowChart, false]]) {
+      button.addEventListener("click", () => {
+        evShowingPayouts = showPays;
+        syncEvPanel();
+        el.evPanelBody.scrollTop = 0;
+      });
+    }
+    el.evChangeGame.addEventListener("click", () => {
+      toggleEvPanel();
+      setSettingsOpen(true);
+      el.gameSelect.focus();
+    });
     el.checkerClearBtn.addEventListener("click", clearCheckerHand);
+    document.getElementById("replayToTrainer").addEventListener("click", () => {
+      document.getElementById("trainerTab").click();
+      document.getElementById("trainerTab").focus({ preventScroll: true });
+    });
+    el.replayChangeWager.addEventListener("click", () => setSettingsOpen(true));
 
     el.copyPresetBtn.addEventListener("click", () => {
       const src = pendingCustomStp ? PAYTABLE_MAP["stp_jacks"].pay : PAYTABLE_MAP["job_9_5"].pay;
@@ -5906,6 +6115,20 @@
     });
 
     const customTypeSelectEl = document.getElementById("customTypeSelect");
+    const customEditor = el.customPtBox.closest("details");
+    customEditor.addEventListener("toggle", () => {
+      if (!customEditor.open || !el.settingsPanel.classList.contains("open")) return;
+      const heading = el.settingsPanel.querySelector(".settings-heading").getBoundingClientRect();
+      const editor = customEditor.getBoundingClientRect();
+      if (editor.bottom > el.settingsPanel.getBoundingClientRect().bottom) {
+        el.settingsPanel.scrollTop += editor.top - heading.bottom - 6;
+      }
+    });
+    el.customPtBox.addEventListener("input", event => {
+      if (event.target.matches("input")) {
+        el.customPtSavedMsg.textContent = "Unsaved changes. Tap Save & Apply to use them.";
+      }
+    });
     if (customTypeSelectEl) {
       customTypeSelectEl.addEventListener("change", () => {
         const toStp = customTypeSelectEl.value === "stp";
@@ -6056,13 +6279,12 @@
     }
     if (window.VpTrainerDevice) window.dismissVpTrainerOverlay = dismissTrainerOverlay;
 
-    document.getElementById("payMarquee").addEventListener("click", () => setSettingsOpen(true));
     el.settingsToggleBtn.addEventListener("click", () => setSettingsOpen(!el.settingsPanel.classList.contains("open")));
     el.settingsCloseBtn.addEventListener("click", () => setSettingsOpen(false));
     settingsBackdrop.addEventListener("click", () => setSettingsOpen(false));
 
-    function wrapSettingsFocus(e) {
-      const focusable = Array.from(el.settingsPanel.querySelectorAll("button, select, input, summary")).filter(control => {
+    function wrapOverlayFocus(e, panel) {
+      const focusable = Array.from(panel.querySelectorAll("button, select, input, summary")).filter(control => {
         const closedDetails = control.closest("details:not([open])");
         return !control.disabled && control.tabIndex >= 0 && control.getClientRects().length > 0 &&
           (!closedDetails || control === closedDetails.querySelector("summary"));
@@ -6092,9 +6314,8 @@
         const nextMode = tab.dataset.mode;
         if (nextMode === appState.mode) return;
         playSound("nav");
-        paysOpen = false; // paytable overlay never carries across modes
-        evReturnScrollY = null;
-        evReturnFocus = null;
+        if (paysOpen) toggleEvPanel(null, false);
+        pauseQuiz();
         appState.mode = nextMode;
         crossActive = false; crossKnownBestMask = null;
         if (nextMode === "quiz") {
@@ -6208,12 +6429,18 @@
 
     // Keyboard shortcuts (Space/Enter = Check/Next, 1-5 = Toggle Hold, E = EVs, B = Bet)
     document.addEventListener("keydown", (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "Escape" && dismissTrainerOverlay()) {
         e.preventDefault();
         return;
       }
       if (el.settingsPanel.classList.contains("open")) {
-        if (e.key === "Tab") wrapSettingsFocus(e);
+        if (e.key === "Tab") wrapOverlayFocus(e, el.settingsPanel);
+        return;
+      }
+      if (paysPanelVisible()) {
+        if (e.key === "Tab") wrapOverlayFocus(e, el.evPanel);
+        if (!e.repeat && e.key.toLowerCase() === "e") toggleEvPanel();
         return;
       }
       if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
@@ -6243,7 +6470,7 @@
     renderModeTabs();
     renderStats();
     renderMistakeLog();
-    if (!restoreQuizCheckpoint(savedQuizCheckpoint)) dealNewHand();
+    if (appState.quizCheckpoint?.paused || !restoreQuizCheckpoint(appState.quizCheckpoint)) dealNewHand();
 
     // Run automated verification of all 21 known-answer test vectors (incl. STP flips)
     const stReport = runSelfTests();
