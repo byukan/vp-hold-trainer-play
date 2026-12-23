@@ -3475,7 +3475,7 @@
         return audioCtx;
       } catch (_) { return null; }
     }
-    function playTone(freq, delay, dur, type, gain, endFreq) {
+    function playTone(freq, delay, dur, type, gain, endFreq, sweepDuration = dur) {
       const ctx = ensureAudio();
       if (!ctx) return;
       const t0 = ctx.currentTime + delay;
@@ -3483,7 +3483,7 @@
       const g = ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, t0);
-      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + dur);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, t0 + sweepDuration);
       g.gain.setValueAtTime(Math.min(0.9, gain * 5.5), t0);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
       osc.connect(g); g.connect(ctx.destination);
@@ -3495,9 +3495,9 @@
       try {
         if (kind === "correct") { playTone(880, 0, 0.14, "sine", 0.16); playTone(1318.5, 0.11, 0.22, "sine", 0.16); }
         else if (kind === "dealtWin") {
-          playTone(783.99, 0, 0.17, "sine", 0.064);
-          playTone(1174.66, 0.055, 0.23, "sine", 0.070);
-          playTone(2349.32, 0.055, 0.10, "sine", 0.016);
+          const sweep = 0.065;
+          playTone(659.25, 0, 0.26, "sine", 0.085, 1046.5, sweep);
+          playTone(1318.5, 0, 0.15, "sine", 0.018, 2093, sweep);
         }
         else if (kind === "close") { playTone(523.25, 0, 0.18, "sine", 0.14); }
         else if (kind === "wrong") { playTone(160, 0, 0.32, "sawtooth", 0.12, 85); }
