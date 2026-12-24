@@ -502,6 +502,29 @@ def ordinary_quiz_review(page: Page, evidence: Path) -> None:
     check_review_closed(page, panel, why, before)
 
 
+def fresh_quiz_start(page: Page, evidence: Path) -> None:
+    quiz_entry(page, evidence, "Middle Holds", "DRAW")
+    cards = page.locator("#cardsGrid .card-slot")
+    back = page.locator("#quizBackBtn")
+    viewport_tap(page, cards.first)
+    held = page.locator('#cardsGrid .card-slot[aria-pressed="true"]')
+    expect(held).to_have_count(1)
+    viewport_tap(page, back)
+    resume = page.get_by_role("button", name=re.compile(r"^Resume Middle Holds"))
+    resume.tap()
+    expect(held).to_have_count(1)
+    viewport_tap(page, back)
+    expect(resume).to_be_visible()
+
+    page.get_by_role("button", name=re.compile(r"^Middle Holds")).tap()
+    expect(page.locator("#quizRunTitle")).to_be_focused()
+    expect(page.locator("#quizRunMeta")).to_have_text(re.compile(r"^1/\d+ · 0✓$"))
+    expect(page.get_by_role("button", name="DRAW", exact=True)).to_be_in_viewport(ratio=1)
+    expect(held).to_have_count(0)
+    expect(page.get_by_role("region", name="Replace saved quiz")).to_have_count(0)
+    page.screenshot(path=evidence / "fresh-quiz-first-screen.png")
+
+
 def cross_trainer_review(page: Page, evidence: Path) -> None:
     viewport_tap(page, page.get_by_role("tab", name="Quiz", exact=True))
     page.locator("#crossKnownSelect").select_option("job_9_5")

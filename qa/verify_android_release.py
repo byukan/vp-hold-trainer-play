@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import visible_plan as plan
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
-PREVIOUS_ANDROID_SHA256 = "99e0770bf6e161d24ca66772d2ffbeaf1146bad2df2e1ec690179d15fd0eb521"
+PREVIOUS_ANDROID_SHA256 = "244a373ac3338d9b6ed50a8a08a781784e60a3a9bd98283b60c196f22bccf12d"
 
 
 def require(condition: bool, message: str) -> None:
@@ -55,6 +55,7 @@ def main() -> None:
     parser.add_argument("--native-pinch-results", type=Path, required=True)
     parser.add_argument("--native-review-results", type=Path, required=True)
     parser.add_argument("--native-enlarged-results", type=Path, required=True)
+    parser.add_argument("--native-quiz-start-results", type=Path, required=True)
     args = parser.parse_args()
 
     html = args.tested_html.read_bytes()
@@ -90,7 +91,7 @@ def main() -> None:
             "A rapid repeat tap must leave the same hand graded once.")
     require(native.get("apkBeforeSha256") == PREVIOUS_ANDROID_SHA256 and
             native.get("savedPracticeBytesPreserved") is True and native.get("oldGradeAndStatsReopened") is True,
-            "Updating the published 1.8.8 Android app in place must preserve its practice.")
+            "Updating the published 1.8.9 Android app in place must preserve its practice.")
     require(native.get("twoFingerHoldsPreserved") is True and native.get("whyModalAndAndroidBack") is True,
             "The signed APK must preserve simultaneous Hold taps and return to the same hand with Android Back.")
     edges = json.loads(args.edge_results.read_text())
@@ -135,6 +136,12 @@ def main() -> None:
                     "androidBackPreservedSameHand",
                 )) for record in scales),
             "The exact signed APK must leave Draw and Deal usable and support Why and the EV chart at 130% and 200% text.")
+    quiz_start = json.loads(args.native_quiz_start_results.read_text())
+    require(apk_sha == quiz_start.get("apkAfterSha256") and bool(quiz_start.get("webview")) and
+            quiz_start.get("savedRoundIntactUntilChoice") is True and
+            quiz_start.get("resumeRestoredSavedRound") is True and
+            quiz_start.get("newQuizStartedOnFirstTap") is True and quiz_start.get("replacePromptShown") is False,
+            "The exact signed APK must resume saved Quiz practice and start a selected Quiz on the first tap.")
     print("Android release gate passed for the exact signed APK.")
 
 

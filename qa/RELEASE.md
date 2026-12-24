@@ -20,13 +20,15 @@ On the browser build, send a two-finger spread and pinch through Chromium's mobi
 
 After grading, require the entire short Why above the cards without scrolling the report. Exercise regular Trainer, an ordinary quiz, Cross Trainer, both hands of a paired quiz, Replay, and Checker. Use a short portrait viewport and short landscape, including a high denomination. Open and close the longer review on the same hand and compare the card coordinates and page scroll before and after.
 
+With an unfinished Quiz saved, confirm the menu offers Resume for that round. Use Resume and verify the original hand, holds, wager, and position. Return to the menu, then tap an available Quiz title. The first selection starts at the first hand with a fresh round. Exercise ordinary, paired, and Cross Trainer selections and verify that a rejected setup preserves the saved round.
+
 Exercise Deal → Hold → Draw and Deal → Draw in a single native touchscreen sequence with no pause between actions. Verify that the first Draw grades the current hand, a repeated tap on a just-graded hand leaves its result visible, and the native compatibility click adds no action. Include a short same-card and Draw-button finger drift, a canceled gesture, and simultaneous card holds. Add the quick sequence to the visible browser checks with the app clock paused so test waits cannot hide an ignored tap.
 
-Send card down → Draw down → card up → Draw up with two simultaneous touchscreen contacts. Run the sequence in both browsers and in the exact signed Android candidate. The same hand must grade on the first Draw, use the committed hold, and increase the practice count exactly once. The signed 1.8.8 APK must reproduce the missed Draw before the upgrade.
+Send card down → Draw down → card up → Draw up with two simultaneous touchscreen contacts. Run the sequence in both browsers and in the exact signed Android candidate. The same hand must grade on the first Draw, use the committed hold, and increase the practice count exactly once. Signed 1.8.9 provides a passing comparison for the upgrade. Signed 1.8.8 reproduces the historical missed Draw for testing changes to the gesture regression.
 
 Start taps just inside a card and Draw and release a few pixels into the neighboring space. Both should register once. Tap the visible HELD label to release that card. Verify a wider movement or a release over another card cannot trigger an unintended selection. Run those checks against the browser and the exact signed APK.
 
-Before publishing an Android APK, run the release gate as shown below. It requires the full visible journeys and exact artifact evidence for overlapping touches, native taps and retention, pinch protection, compact quiz review, and enlarged system text.
+Before publishing an Android APK, run the release gate as shown below. It requires the full visible journeys and exact artifact evidence for overlapping touches, native taps and retention, pinch protection, compact Quiz review, enlarged system text, and direct Quiz selection with a separate Resume path.
 
 Keep a graded 5♣ J♥ Q♥ K♠ A♥ fixture from the previous signed APK. After an in-place update, check that its grade is preserved, Why? shows the three-to-a-royal rule and +4.116559 credits per hand, and a discard-all answer shows its own 5.556733-credit loss. Check the buttons and explanation on the rendered Android screen.
 
@@ -53,7 +55,8 @@ uv run --python 3.12 python qa/verify_android_release.py \
   --web-pinch-results "$evidence/web-pinch/web-pinch-result.json" \
   --native-pinch-results "$evidence/native/native-pinch-result.json" \
   --native-review-results "$evidence/native/native-review-result.json" \
-  --native-enlarged-results "$evidence/native/native-enlarged-result.json"
+  --native-enlarged-results "$evidence/native/native-enlarged-result.json" \
+  --native-quiz-start-results "$evidence/native/native-quiz-start-result.json"
 ```
 
 The runner exits nonzero if an expected action is absent, clipped, obscured, cropped, or fails its journey. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls.

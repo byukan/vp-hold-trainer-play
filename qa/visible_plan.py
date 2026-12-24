@@ -19,6 +19,7 @@ LANDSCAPE_HINT_CASES = [(568, 320, 1)]
 
 DETAIL_CASES = [
     (320, 488, "Ordinary Quiz inline Why and review", "ordinary_quiz_review"),
+    (390, 844, "Quiz selection starts fresh with a paused round", "fresh_quiz_start"),
     (320, 488, "Cross Trainer inline Why and review", "cross_trainer_review"),
     (601, 760, "Cross Trainer inline Why and review", "cross_trainer_review"),
     (320, 440, "Very short paired grade keeps Why and controls visible", "compact_pair_review"),
