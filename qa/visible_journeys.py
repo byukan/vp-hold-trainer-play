@@ -165,6 +165,47 @@ def first_tap_draw(page: Page, evidence: Path) -> None:
     page.screenshot(path=evidence / "first-draw-tap.png")
 
 
+def touch_edge_path(page: Page, target: Locator, outside: int) -> None:
+    box = target.bounding_box()
+    assert box
+    right = box["x"] + box["width"]
+    y = box["y"] + box["height"] / 2
+    start, release = right - 2, right + outside
+    if page.context.browser.browser_type.name == "chromium":
+        client = page.context.new_cdp_session(page)
+        client.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": start, "y": y}]})
+        client.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": release, "y": y}]})
+        client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        client.detach()
+    else:
+        touch = {"pointerType": "touch", "pointerId": 17, "isPrimary": True,
+                 "button": 0, "bubbles": True, "clientY": y}
+        target.dispatch_event("pointerdown", {**touch, "clientX": start, "buttons": 1})
+        target.dispatch_event("pointermove", {**touch, "clientX": release, "buttons": 1})
+        target.dispatch_event("pointerup", {**touch, "clientX": release, "buttons": 0})
+
+
+def edge_taps(page: Page, evidence: Path) -> None:
+    card = card_buttons(page).first
+    touch_edge_path(page, card, outside=2)
+    expect(card).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#cardsGrid .held")).to_have_count(1)
+
+    label = card.locator(".hold-badge")
+    expect(label).to_be_in_viewport(ratio=1)
+    box = label.bounding_box()
+    assert box
+    page.touchscreen.tap(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    expect(page.locator("#cardsGrid .held")).to_have_count(0)
+
+    draw = page.get_by_role("button", name="DRAW", exact=True)
+    touch_edge_path(page, draw, outside=8)
+    expect(draw).to_be_visible()
+    touch_edge_path(page, draw, outside=3)
+    expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_in_viewport(ratio=1)
+    page.screenshot(path=evidence / "draw-after-small-edge-slip.png")
+
+
 def inline_review_above_hand(page: Page, evidence: Path) -> None:
     restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
     cards = page.locator("#cardsGrid")
@@ -581,6 +622,7 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
         (320, 488, "Checker keeps keyboard focus visible", checker_keyboard_focus),
         (320, 488, "Compact incorrect hold correction and badges", compact_correction),
         (320, 488, "Rapid Deal and first-tap Draw with and without holds", first_tap_draw),
+        (390, 844, "Edge taps on Hold and Draw", edge_taps),
         (320, 488, "Inline EV and explanation above cards", inline_review_above_hand),
         (390, 844, "Inline EV and explanation above cards", inline_review_above_hand),
         (430, 932, "Inline EV and explanation above cards", inline_review_above_hand),

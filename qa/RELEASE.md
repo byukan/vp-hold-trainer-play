@@ -16,7 +16,9 @@ On the exact signed Android build, send a two-finger spread and pinch through th
 
 Exercise Deal → Hold → Draw and Deal → Draw in a single native touchscreen sequence with no pause between actions. Verify that the first Draw grades the current hand, a repeated tap on a just-graded hand leaves its result visible, and the native compatibility click adds no action. Include a short same-card and Draw-button finger drift, a canceled gesture, and simultaneous card holds. Add the quick sequence to the visible browser checks with the app clock paused so test waits cannot hide an ignored tap.
 
-Before publishing an Android APK, run `python qa/verify_android_release.py <apk> <extracted-html> <browser-results.json> <native-tap-result.json>`. The gate requires both fast browser cases, the native tap and retention results, and a match between the native APK hash, the tested HTML, and the APK being published.
+Start taps just inside a card and Draw and release a few pixels into the neighboring space. Both should register once. Tap the visible HELD label to release that card. Verify a wider movement or a release over another card cannot trigger an unintended selection. Run those checks against the browser and the exact signed APK.
+
+Before publishing an Android APK, run `python qa/verify_android_release.py <apk> <extracted-html> <browser-results.json> <native-tap-result.json> --edge-results <native-edge-result.json>`. The gate requires the fast and edge browser cases, the native tap and retention results, and a match between the native APK hash, the tested HTML, and the APK being published.
 
 Keep a graded 5♣ J♥ Q♥ K♠ A♥ fixture from the previous signed APK. After an in-place update, check that its grade is preserved, Why? shows the three-to-a-royal rule and +4.116559 credits per hand, and a discard-all answer shows its own 5.556733-credit loss. Check the buttons and explanation on the rendered Android screen.
 

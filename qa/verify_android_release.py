@@ -18,6 +18,7 @@ def main() -> None:
     parser.add_argument("tested_html", type=Path)
     parser.add_argument("browser_results", type=Path)
     parser.add_argument("native_results", type=Path)
+    parser.add_argument("--edge-results", type=Path, required=True)
     args = parser.parse_args()
 
     with ZipFile(args.apk) as apk:
@@ -40,9 +41,13 @@ def main() -> None:
     }
     require(layout_checks <= {check["name"] for check in browser},
             "The browser results must include compact, standard and tall inline-review checks.")
+    edge_checks = {f"{engine} 390×844 Edge taps on Hold and Draw" for engine in ("chromium", "webkit")}
+    require(edge_checks <= {check["name"] for check in browser},
+            "The browser results must include the card edge, HELD label, and Draw edge checks in both engines.")
 
     native = json.loads(args.native_results.read_text())
-    require(sha256(args.apk.read_bytes()).hexdigest() == native.get("apkAfterSha256"),
+    apk_sha = sha256(args.apk.read_bytes()).hexdigest()
+    require(apk_sha == native.get("apkAfterSha256"),
             "The native results must come from the exact signed APK being published.")
     rapid = native.get("rapid", {})
     require(0 < rapid.get("dealToDrawMs", 0) < 250 and
@@ -60,6 +65,13 @@ def main() -> None:
             "A rapid repeat tap must leave the same hand graded once.")
     require(native.get("savedPracticeBytesPreserved") is True and native.get("oldGradeAndStatsReopened") is True,
             "The in-place Android upgrade must preserve the existing practice.")
+    edges = json.loads(args.edge_results.read_text())
+    require(apk_sha == edges.get("apkAfterSha256") and
+            all(edges.get(key) is True for key in (
+                "cardEdgeHeld", "drawEdgeGradedOnce", "heldLabelReleased",
+                "otherCardNotSelected", "drawReleaseOnCardIgnored", "canceledTouchIgnored",
+            )),
+            "The exact signed APK must pass edge taps, HELD label taps, and rejected touch releases.")
     print("Android release gate passed for the exact signed APK.")
 
 

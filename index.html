@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.5" />
+  <meta name="vp-trainer-version" content="1.8.6" />
   <script>
     if (window.VpTrainerDevice) {
       document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1.0, user-scalable=no';
@@ -292,6 +292,7 @@
     }
     .card-slot.held .hold-badge {
       opacity: 1;
+      pointer-events: auto;
     }
     .card-face {
       width: 100%;
@@ -4400,6 +4401,7 @@
     // can omit click events when two fingers touch the screen together.
     const SWIPE_START_SLOP = 8;
     const TOUCH_TAP_SLOP = 16;
+    const TOUCH_RELEASE_MARGIN = 6;
     const cardPointers = new Map();
     let cardDrag = null;
 
@@ -4465,10 +4467,12 @@
         const dy = Math.abs(e.clientY - drag.y);
         if (Math.max(dx, dy) < SWIPE_START_SLOP) return true;
         if (dy >= dx) return false;
-        drag.horizontal = true;
       }
       const idx = dragIndexAtPoint(e.clientX, e.clientY);
       if (idx === -1) return true;
+      // A short touch that crosses a narrow gutter is still a tap, not a multi-card swipe.
+      if (e.pointerType === "touch" && idx !== drag.index && !crossedTapSlop(drag, e)) return true;
+      drag.horizontal = true;
       let i = drag.index;
       const step = idx < i ? -1 : 1;
       for (; i !== idx + step; i += step) {
@@ -4485,6 +4489,16 @@
     function crossedTapSlop(pointer, e) {
       const limit = e.pointerType === "touch" ? TOUCH_TAP_SLOP : SWIPE_START_SLOP;
       return Math.max(Math.abs(e.clientX - pointer.x), Math.abs(e.clientY - pointer.y)) >= limit;
+    }
+
+    function touchEndsNear(target, e) {
+      if (e.pointerType !== "touch") return false;
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      if (!hit || hit.closest("button, a, input, select, textarea, summary, dialog, [role=button], [role=dialog]")) return false;
+      const bounds = target.getBoundingClientRect();
+      const dx = Math.max(bounds.left - e.clientX, e.clientX - bounds.right, 0);
+      const dy = Math.max(bounds.top - e.clientY, e.clientY - bounds.bottom, 0);
+      return Math.hypot(dx, dy) <= TOUCH_RELEASE_MARGIN;
     }
 
     window.addEventListener("pointermove", (e) => {
@@ -4524,8 +4538,10 @@
       cardPointers.delete(e.pointerId);
       const finishedSwipe = cardDrag?.pointerId === e.pointerId && finishCardDrag(e);
       if (finishedSwipe || e.type !== "pointerup" || checked || currentHand !== pointer.hand || pointer.moved ||
-          crossedTapSlop(pointer, e) || cardIndexAtPoint(e.clientX, e.clientY) !== pointer.index) return;
-      applyCardHold(pointer.index);
+          crossedTapSlop(pointer, e)) return;
+      if (cardIndexAtPoint(e.clientX, e.clientY) === pointer.index || touchEndsNear(cardSlots[pointer.index], e)) {
+        applyCardHold(pointer.index);
+      }
     }
 
     function endCardDrag() {
@@ -4536,7 +4552,11 @@
     window.addEventListener("pointerup", finishCardPointer);
     window.addEventListener("pointercancel", finishCardPointer);
     window.addEventListener("blur", () => endCardDrag());
-    window.addEventListener("resize", endCardDrag);
+    window.addEventListener("resize", () => {
+      // Cancel swipe previews on reflow. A pending tap can still release on its card.
+      if (cardDrag?.horizontal) endCardDrag();
+      else finishCardDrag();
+    });
     window.addEventListener("pagehide", endCardDrag);
 
     const CHECKER_SUIT_ORDER = [3, 2, 0, 1];
@@ -7054,7 +7074,8 @@
         suppressHandActionClick = true;
         if (type === "pointerup" && !start.moved && !crossedTapSlop(start, event) &&
             currentHand === start.hand && checked === start.checked &&
-            el.checkBtn.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+            (el.checkBtn.contains(document.elementFromPoint(event.clientX, event.clientY)) ||
+             touchEndsNear(el.checkBtn, event))) {
           activateHandAction();
         }
       });
