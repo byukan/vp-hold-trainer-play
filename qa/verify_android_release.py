@@ -6,10 +6,41 @@ import json
 from pathlib import Path
 from zipfile import ZipFile
 
+import visible_plan as plan
+
+PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
+PREVIOUS_ANDROID_SHA256 = "99e0770bf6e161d24ca66772d2ffbeaf1146bad2df2e1ec690179d15fd0eb521"
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise SystemExit(message)
+
+
+def verify_browser_results(html: bytes, report: Path) -> None:
+    sidecar = report.with_suffix(".provenance.json")
+    require(sidecar.is_file(), f"Missing browser report provenance {sidecar}. Rerun the full visible-journey suite.")
+    provenance = json.loads(sidecar.read_text())
+    require(provenance.get("schemaVersion") == 2 and provenance.get("profile") == "full",
+            "Release evidence must come from the full browser suite.")
+    require(provenance.get("htmlSha256") == sha256(html).hexdigest(),
+            "The browser suite did not load the exact HTML being published.")
+    runner = Path(__file__).with_name("visible_journeys.py")
+    require(provenance.get("runnerSha256") == sha256(runner.read_bytes()).hexdigest(),
+            "The browser report came from a different visible-journey runner.")
+    require(provenance.get("planSha256") == sha256(Path(plan.__file__).read_bytes()).hexdigest(),
+            "The browser report came from a different visible-journey plan.")
+    results = report.read_bytes()
+    require(provenance.get("resultsSha256") == sha256(results).hexdigest(),
+            "The browser report differs from the recorded test run.")
+    require(provenance.get("documentsLoaded", 0) > 0, "The browser report lacks document load evidence.")
+    checks = json.loads(results)
+    require(isinstance(checks, list) and len(checks) == provenance.get("checkCount") and
+            all(isinstance(check, dict) and isinstance(check.get("name"), str) and check.get("result") == "PASS"
+                for check in checks), "The complete browser suite must pass before publishing.")
+    names = {check["name"] for check in checks}
+    require(len(names) == len(checks) and names == plan.plan_names(),
+            "The browser report must include every planned Chromium and WebKit case exactly once.")
 
 
 def main() -> None:
@@ -19,9 +50,11 @@ def main() -> None:
     parser.add_argument("browser_results", type=Path)
     parser.add_argument("native_results", type=Path)
     parser.add_argument("--edge-results", type=Path, required=True)
+    parser.add_argument("--native-overlap-results", type=Path, required=True)
     parser.add_argument("--web-pinch-results", type=Path, required=True)
     parser.add_argument("--native-pinch-results", type=Path, required=True)
     parser.add_argument("--native-review-results", type=Path, required=True)
+    parser.add_argument("--native-enlarged-results", type=Path, required=True)
     args = parser.parse_args()
 
     html = args.tested_html.read_bytes()
@@ -29,50 +62,18 @@ def main() -> None:
         require(apk.read("assets/index.html") == html,
                 "The APK does not contain the HTML tested in the browser suite.")
 
-    browser = json.loads(args.browser_results.read_text())
-    require(bool(browser) and all(check["result"] == "PASS" for check in browser),
-            "The browser suite must pass before publishing.")
-    rapid_checks = {
-        f"{engine} 320×488 Rapid Deal and first-tap Draw with and without holds"
-        for engine in ("chromium", "webkit")
-    }
-    require(rapid_checks <= {check["name"] for check in browser},
-            "The browser results must include both first-tap checks with the clock paused.")
-    layout_checks = {
-        f"{engine} {viewport} Inline EV and explanation above cards"
-        for engine in ("chromium", "webkit")
-        for viewport in ("320×488", "390×844", "430×932")
-    }
-    require(layout_checks <= {check["name"] for check in browser},
-            "The browser results must include compact, standard and tall inline-review checks.")
-    feedback_checks = {
-        f"{engine} {case}"
-        for engine in ("chromium", "webkit")
-        for case in (
-            "320×488 Ordinary Quiz inline Why and review",
-            "320×488 Cross Trainer inline Why and review",
-            "653×280 Landscape inline Why and EV visible",
-            "320×488 Large wager inline Why and EV above cards",
-            "320×488 paired entry, anti-peek, chart and review",
-            "320×488 Checker deck and hint",
-            "320×488 Populated Replay, chart, retests and isolated progress",
-        )
-    }
-    require(feedback_checks <= {check["name"] for check in browser},
-            "The browser results must cover visible feedback in compact quizzes, landscape, Checker and Replay.")
-    edge_checks = {f"{engine} 390×844 Edge taps on Hold and Draw" for engine in ("chromium", "webkit")}
-    require(edge_checks <= {check["name"] for check in browser},
-            "The browser results must include the card edge, HELD label, and Draw edge checks in both engines.")
-    policy_checks = {
-        f"{engine} 390×844 Pinch policy on playfield and scroll panels" for engine in ("chromium", "webkit")
-    }
-    require(policy_checks <= {check["name"] for check in browser},
-            "The browser results must include the pinch policy checks in both engines.")
+    verify_browser_results(html, args.browser_results)
 
     native = json.loads(args.native_results.read_text())
     apk_sha = sha256(args.apk.read_bytes()).hexdigest()
     require(apk_sha == native.get("apkAfterSha256"),
             "The native results must come from the exact signed APK being published.")
+    overlap = json.loads(args.native_overlap_results.read_text())
+    require(apk_sha == overlap.get("apkAfterSha256") and overlap.get("holdCommittedBeforeGrade") is True and
+            overlap.get("gradedOnFirstTap") is True and overlap.get("heldMask") == 1 and
+            overlap.get("gradedHeldMask") == 1 and overlap.get("gradeDelta") == 1 and
+            overlap.get("actionOrder") == ["card-down", "draw-down", "card-up", "draw-up"],
+            "The exact signed APK must grade the first overlapping Draw after committing the hold, once.")
     rapid = native.get("rapid", {})
     require(0 < rapid.get("dealToDrawMs", 0) < 250 and
             rapid.get("cardHeldOnFirstTap") is True and rapid.get("gradedOnFirstTap") is True,
@@ -87,8 +88,11 @@ def main() -> None:
     duplicate = native.get("duplicate", {})
     require(duplicate.get("gradedOnce") is True and duplicate.get("sameHand") is True,
             "A rapid repeat tap must leave the same hand graded once.")
-    require(native.get("savedPracticeBytesPreserved") is True and native.get("oldGradeAndStatsReopened") is True,
-            "The in-place Android upgrade must preserve the existing practice.")
+    require(native.get("apkBeforeSha256") == PREVIOUS_ANDROID_SHA256 and
+            native.get("savedPracticeBytesPreserved") is True and native.get("oldGradeAndStatsReopened") is True,
+            "Updating the published 1.8.8 Android app in place must preserve its practice.")
+    require(native.get("twoFingerHoldsPreserved") is True and native.get("whyModalAndAndroidBack") is True,
+            "The signed APK must preserve simultaneous Hold taps and return to the same hand with Android Back.")
     edges = json.loads(args.edge_results.read_text())
     require(apk_sha == edges.get("apkAfterSha256") and
             all(edges.get(key) is True for key in (
@@ -97,7 +101,15 @@ def main() -> None:
             )),
             "The exact signed APK must pass edge taps, HELD label taps, and rejected touch releases.")
     web_pinch = json.loads(args.web_pinch_results.read_text())
-    require(sha256(html).hexdigest() == web_pinch.get("htmlSha256") and
+    html_sha = sha256(html).hexdigest()
+    control = web_pinch.get("baseline", {})
+    reload = web_pinch.get("sameOriginReload", {})
+    require(control.get("htmlSha256") == reload.get("oldHtmlSha256") == PINCH_NEGATIVE_CONTROL_SHA256 and
+            control.get("before", {}).get("scale") == 1 and control.get("after", {}).get("scale", 0) > 1.2 and
+            reload.get("before", {}).get("scale", 0) > 1.2 and reload.get("after", {}).get("scale") == 1,
+            "The published 1.8.6 pinch control must zoom and the candidate must reset the scale on reload.")
+    require(html_sha == web_pinch.get("htmlSha256") == reload.get("newHtmlSha256") and
+            html_sha == web_pinch.get("webkit", {}).get("htmlSha256") and
             all(web_pinch.get(key) is True for key in ("pinchAndSpreadFixed", "scrollWorks", "twoFingerHoldWorks",
                                                        "reloadRestoresScale")),
             "The exact browser HTML must pass pinch, spread, scroll, simultaneous holds, and zoomed-tab reload.")
@@ -107,7 +119,22 @@ def main() -> None:
     native_review = json.loads(args.native_review_results.read_text())
     require(apk_sha == native_review.get("apkAfterSha256") and all(native_review.get(key) is True for key in (
         "whyOpenedOnFirstTap", "sameLayoutThroughGradeAndBack", "quizStateUnaffectedByReview",
-    )), "The signed APK must show the compact quiz explanation and preserve the hand through Android Back.")
+        "oldQuizHoldResumedOffline", "trainerGradePreservedAcrossModeSwitch",
+    )), "The signed APK must restore the previous Quiz hold offline and preserve hands through review and mode changes.")
+    enlarged = json.loads(args.native_enlarged_results.read_text())
+    scales = enlarged.get("scales", [])
+    require(apk_sha == enlarged.get("apkAfterSha256") and bool(enlarged.get("webview")) and
+            len(scales) == 2 and {record.get("scale") for record in scales} == {1.3, 2.0} and
+            all(record.get("gradeDelta") == 1 and
+                record.get("beforeDraw", {}).get("playControlVisible") is True and
+                record.get("beforeDraw", {}).get("cardsAvailableForTouch") is True and
+                record.get("immediatelyAfterDraw", {}).get("playControlVisible") is True and
+                record.get("immediatelyAfterDraw", {}).get("fullFeedbackVisible") is True and
+                all(record.get(key) is True for key in (
+                    "dealWorkedOnFirstTapFromSameView", "whyOpenedOnFirstTap", "holdChartOpenedOnFirstTap",
+                    "androidBackPreservedSameHand",
+                )) for record in scales),
+            "The exact signed APK must leave Draw and Deal usable and support Why and the EV chart at 130% and 200% text.")
     print("Android release gate passed for the exact signed APK.")
 
 

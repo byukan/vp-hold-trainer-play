@@ -1,11 +1,13 @@
-# VP Hold Trainer 1.8.8
+# VP Hold Trainer 1.8.9
 
-[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Get the Android APK and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.8)
+[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.9)
 
-Scan the Android QR or open the downloaded APK and choose **Update** while the existing app is installed. To keep your existing web practice, use the same browser and site address.
+On Android, keep the existing app installed, open the downloaded APK, and choose **Update** to keep your practice. To continue web practice, use the same browser and site address.
 
-The trainer compares all 32 possible holds and shows your EV, the best EV, and a short explanation above the cards. Why? opens the detailed explanation. Small releases just beyond a card or Draw still count, and tapping HELD releases that card. The web and Android trainers keep the playfield fixed during pinch gestures. Quiz, paired review, Cross Trainer, Replay, and Checker put the short reason in the same above-hand review area. The signed Android build contains the same trainer HTML as the public site.
+Tap a card to hold it and tap Draw to grade the hand. The trainer checks all 32 holds and shows your EV, the best EV, and the short reason above the cards. **Why?** opens the full explanation. EV accuracy weights each decision by the value lost, and the streak counts consecutive optimal decisions.
 
-![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.8.png)
+This update handles overlapping Hold and Draw taps, keeps the current Trainer and Replay hands when you switch views, and makes the review readable on more screen sizes. When separate holds tie for Best EV, the cards show one optimal hold and the result lists the alternatives.
+
+![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.9.png)
 
 [Release checks](qa/RELEASE.md)

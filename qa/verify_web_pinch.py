@@ -227,7 +227,7 @@ def address(value: str) -> str:
 
 def main() -> None:
     parser = ArgumentParser(description=__doc__)
-    parser.add_argument("--baseline", required=True, help="Published prior HTML file or URL")
+    parser.add_argument("--baseline", required=True, help="Zoomable release 1.8.6 HTML file or URL")
     parser.add_argument("--candidate", help="Updated HTML file or URL")
     parser.add_argument("--evidence", required=True, type=Path)
     args = parser.parse_args()

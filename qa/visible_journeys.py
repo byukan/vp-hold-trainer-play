@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import argparse
+from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
+from hashlib import sha256
 import json
 import re
 from pathlib import Path
 from typing import Callable
 
 from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
+import visible_plan as plan
 
-PORTRAIT = [(320, 488), (375, 540), (390, 536), (430, 571), (430, 601),
-            (360, 640), (390, 844), (412, 915), (430, 932)]
-LANDSCAPE = [(480, 320), (568, 320), (653, 280), (844, 390)]
-DESKTOP = [(1280, 900)]
+HTML_LOADS: ContextVar[list[str] | None] = ContextVar("HTML_LOADS", default=None)
 DEAL_SEED = """(() => {
   let seed = 94127;
   Math.random = () => {
@@ -206,6 +206,55 @@ def edge_taps(page: Page, evidence: Path) -> None:
     page.screenshot(path=evidence / "draw-after-small-edge-slip.png")
 
 
+def overlapping_hold_draw(page: Page, evidence: Path) -> None:
+    card = card_buttons(page).nth(2)
+    action = page.locator("#checkBtn")
+    expect(card).to_be_in_viewport(ratio=1)
+    expect(action).to_have_text("DRAW")
+    expect(action).to_be_in_viewport(ratio=1)
+    card_box, action_box = card.bounding_box(), action.bounding_box()
+    assert card_box and action_box
+    card_key = card.get_attribute("data-card-key")
+    hands = page.evaluate("""() => JSON.parse(localStorage.getItem('vp_hold_trainer_state_v1'))
+      ?.stats?.['stp_jacks::trainer']?.hands || 0""")
+    field = {"x": card_box["x"] + card_box["width"] / 2,
+             "y": card_box["y"] + card_box["height"] / 2, "id": 0}
+    draw = {"x": action_box["x"] + action_box["width"] / 2,
+            "y": action_box["y"] + action_box["height"] / 2, "id": 1}
+    if page.context.browser.browser_type.name == "chromium":
+        client = page.context.new_cdp_session(page)
+        try:
+            client.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [field]})
+            client.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [field, draw]})
+            client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": [field]})
+            expect(card).to_have_attribute("aria-pressed", "true")
+            expect(action).to_have_text("DRAW")
+            client.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        finally:
+            client.detach()
+    else:
+        touch = {"pointerType": "touch", "button": 0, "bubbles": True}
+        hold_pointer = {**touch, "pointerId": 17, "isPrimary": True,
+                        "clientX": field["x"], "clientY": field["y"]}
+        draw_pointer = {**touch, "pointerId": 18, "isPrimary": False,
+                        "clientX": draw["x"], "clientY": draw["y"]}
+        card.dispatch_event("pointerdown", {**hold_pointer, "buttons": 1})
+        action.dispatch_event("pointerdown", {**draw_pointer, "buttons": 1})
+        card.dispatch_event("pointerup", {**hold_pointer, "buttons": 0})
+        expect(card).to_have_attribute("aria-pressed", "true")
+        expect(action).to_have_text("DRAW")
+        action.dispatch_event("pointerup", {**draw_pointer, "buttons": 0})
+    page.screenshot(path=evidence / "overlapping-hold-draw.png")
+    expect(action).to_have_text("DEAL")
+    expect(card).to_have_attribute("data-card-key", card_key)
+    expect(page.locator("#cardsGrid .held")).to_have_count(1)
+    page.wait_for_function("""hands => {
+      const state = JSON.parse(localStorage.getItem('vp_hold_trainer_state_v1'));
+      return state?.trainerCheckpoint?.checked && state.trainerCheckpoint.heldMask === 4 &&
+        state.stats['stp_jacks::trainer']?.hands === hands + 1;
+    }""", arg=hands)
+
+
 def pinch_policy(page: Page, _evidence: Path) -> None:
     surfaces = ["html", "body", ".app", ".cards-grid", ".card-slot", ".card-face",
                 ".settings-panel", "#evPanel .panel-body", ".verdict", ".hand-review",
@@ -263,10 +312,19 @@ def checker_keyboard_focus(page: Page, evidence: Path) -> None:
     page.screenshot(path=evidence / "checker-keyboard-focus.png")
 
 
+def stub_enlarged_system_font(page: Page) -> None:
+    page.add_init_script("""(() => {
+      window.VpTrainerDevice = {
+        systemFontScale: () => 2, readState: () => null, writeState: () => true
+      };
+      window.addEventListener('DOMContentLoaded', () => {
+        document.body.style.webkitTextSizeAdjust = '200%';
+      }, {once: true});
+    })();""")
+
+
 def large_text_progress(page: Page, evidence: Path) -> None:
-    page.add_init_script("""window.VpTrainerDevice = {
-      systemFontScale: () => 2, readState: () => null, writeState: () => true
-    };""")
+    stub_enlarged_system_font(page)
     page.wait_for_function("() => localStorage.getItem('vp_hold_trainer_state_v1') !== null")
     page.evaluate("""() => {
       const key = 'vp_hold_trainer_state_v1';
@@ -279,7 +337,6 @@ def large_text_progress(page: Page, evidence: Path) -> None:
       localStorage.setItem(key, JSON.stringify(state));
     }""")
     page.reload()
-    page.locator("body").evaluate("node => { node.style.webkitTextSizeAdjust = '200%'; }")
     expect(page.locator("#playEvAccuracy")).to_have_text(">99.99%")
     drawn = page.get_by_role("button", name="DRAW", exact=True)
     drawn.scroll_into_view_if_needed()
@@ -291,6 +348,74 @@ def large_text_progress(page: Page, evidence: Path) -> None:
       return accuracy.bottom <= Math.min(bet.top, denom.top) && row.scrollWidth <= row.clientWidth;
     }"""), "Enlarged EV accuracy overlaps the wager"
     page.screenshot(path=evidence / "large-text-progress.png")
+
+
+def enlarged_grade_review(page: Page, evidence: Path) -> None:
+    stub_enlarged_system_font(page)
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
+    expect(page.locator("body")).to_have_class(re.compile(r"\bsystem-large-text\b"))
+    action = page.locator("#checkBtn")
+    initial_scroll = page.evaluate("scrollY")
+    action.scroll_into_view_if_needed()
+    scroll_before = page.evaluate("scrollY")
+    viewport_tap(page, action, minimum_height=56)
+    expect(action).to_have_text("DEAL")
+
+    report = page.locator("#verdictBox")
+    title = report.locator(".verdict-title > span:first-child")
+    expect(title).to_have_text("Incorrect")
+    expect(report.locator("[data-your-payout]")).to_contain_text("Your EV $1.54 / hand")
+    expect(report.locator("[data-best-payout]")).to_contain_text("Best EV $7.10 / hand")
+    note = report.locator(".inline-review")
+    expect(note).to_contain_text("keeps a live royal")
+    assert report.evaluate("""report => {
+      const bounds = report.getBoundingClientRect();
+      const fields = report.querySelectorAll(
+        '.verdict-title > span:first-child, .why-hold, .show-hold-evs, .best-hold, .ev-comparison > *, .inline-review'
+      );
+      return report.scrollHeight <= report.clientHeight + 1 &&
+        report.scrollWidth <= report.clientWidth + 1 &&
+        [...fields].every(element => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          return element.scrollWidth <= element.clientWidth + 1 &&
+            [...range.getClientRects()].every(line => line.width === 0 ||
+              (line.left >= bounds.left && line.right <= bounds.right &&
+                line.top >= bounds.top && line.bottom <= bounds.bottom));
+        });
+    }"""), "Enlarged grade text is clipped or requires an inner scroll"
+    assert initial_scroll == scroll_before, "Enlarged Draw required a page scroll"
+    expect(action).to_be_in_viewport(ratio=1)
+    expect(report.locator(".graded-verdict-heading .verdict-title > span + span")).to_be_hidden()
+    expect(report.locator(".best-ev-ten")).to_be_hidden()
+    expect(report.locator("[data-cost]")).to_be_visible()
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    expect(note).to_be_in_viewport(ratio=1)
+    note_box, action_box = note.bounding_box(), action.bounding_box()
+    assert note_box and action_box
+    assert note_box["y"] + note_box["height"] <= action_box["y"], "Pinned Deal covers the inline explanation"
+    page.screenshot(path=evidence / "enlarged-inline-why.png")
+
+    why = report.get_by_role("button", name="Why?", exact=True)
+    title.scroll_into_view_if_needed()
+    expect(title).to_be_in_viewport(ratio=1)
+    expect(report.get_by_role("button", name="Show EVs", exact=True)).to_be_in_viewport(ratio=1)
+    page.screenshot(path=evidence / "enlarged-grade-heading.png")
+    panel, before = open_review(page, why, "Why this hold wins")
+    expect(panel.locator("#holdExplanationDetail")).to_contain_text("gives up 5.556733 credits per hand")
+    expect(panel.locator("#holdExplanationRule")).to_contain_text("keep three to a live royal")
+    expect(panel.locator("#holdExplanationPayout")).to_contain_text("$70.95 / 10 plays")
+    back = panel.get_by_role("button", name="Back to hand", exact=True)
+    # WebKit's default Tab skips buttons unless Option is held.
+    focus_next = "Alt+Tab" if page.context.browser.browser_type.name == "webkit" else "Tab"
+    page.keyboard.press(focus_next)
+    expect(back).to_be_focused()
+    expect(back).to_be_in_viewport(ratio=1)
+    page.screenshot(path=evidence / "enlarged-why-dialog.png")
+    page.keyboard.press("Enter")
+    check_review_closed(page, panel, why, before)
+
+    expect(action).to_be_in_viewport(ratio=1)
 
 
 def review_trainer(page: Page, evidence: Path) -> None:
@@ -382,6 +507,7 @@ def cross_trainer_review(page: Page, evidence: Path) -> None:
     page.locator("#crossKnownSelect").select_option("job_9_5")
     page.locator("#crossTargetSelect").select_option("stp_jacks")
     page.get_by_role("button", name="Start Cross Trainer", exact=True).tap()
+    page.evaluate("window.scrollTo(0, 0)")
     position = hand_position(page)
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
     assert hand_position(page) == position, "Cross Trainer grading moved the hand or page"
@@ -421,6 +547,40 @@ def large_wager_inline_review(page: Page, evidence: Path) -> None:
 
 def landscape_inline_review(page: Page, evidence: Path) -> None:
     inline_wager_review(page, evidence, 1, "$2.42", "$2.43", allow_adjacent=True)
+
+
+def compact_landscape_review(page: Page, evidence: Path) -> None:
+    inline_wager_review(page, evidence, 10000, "$24,243.83", "$24,297.65", allow_adjacent=True)
+    title = page.locator(".graded-verdict-heading .verdict-title > span:first-child")
+    assert title.evaluate("node => node.scrollWidth <= node.clientWidth + 1"), "Landscape grade title is clipped"
+    assert page.locator(".machine-readout").evaluate("""row => {
+      const controls = [...row.querySelectorAll('.play-progress > span, #mrBet, #mrDenom')];
+      const boxes = controls.map(control => control.getBoundingClientRect());
+      const bounds = row.getBoundingClientRect();
+      return boxes.every((box, index) =>
+        box.width > 0 && box.height > 0 && box.top >= bounds.top && box.bottom <= bounds.bottom &&
+        box.left >= bounds.left && box.right <= bounds.right &&
+        boxes.slice(index + 1).every(next => box.right <= next.left + 1 || next.right <= box.left + 1 ||
+          box.bottom <= next.top + 1 || next.bottom <= box.top + 1)
+      );
+    }"""), "Landscape streak, accuracy or wager text overlaps"
+
+
+def compact_pair_review(page: Page, evidence: Path) -> None:
+    quiz_entry(page, evidence, "Single-Discard Flips", "LOCK HAND A")
+    page.evaluate("window.scrollTo(0, 0)")
+    action = page.locator("#checkBtn")
+    for label in ("LOCK HAND A", "HAND B"):
+        expect(action).to_have_text(label)
+        viewport_tap(page, action, minimum_height=44)
+        page.wait_for_timeout(270)
+    expect(action).to_have_text("GRADE PAIR")
+    position = hand_position(page)
+    viewport_tap(page, action, minimum_height=44)
+    assert hand_position(page) == position, "Grading the pair moved the hand or page"
+    inline_feedback_above_cards(page)
+    expect(action).to_be_in_viewport(ratio=1)
+    page.screenshot(path=evidence / "very-short-pair-grade.png")
 
 
 def pair_gate(page: Page, evidence: Path) -> None:
@@ -566,6 +726,11 @@ def tied_hint(page: Page, evidence: Path) -> None:
     viewport_tap(page, page.get_by_role("button", name="Ace of spades", exact=True))
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
     expect(page.get_by_text("Correct", exact=True)).to_be_visible()
+    highlight = page.locator("#cardsGrid .best-outline")
+    expect(highlight).to_have_count(1)
+    expect(highlight).to_have_attribute("aria-label", "Ace of spades held")
+    expect(page.locator("#playStreak")).to_have_text("1")
+    expect(page.locator("#playEvAccuracy")).to_have_text("100%")
     why = page.get_by_role("button", name="Why?", exact=True)
     explanation, _ = open_review(page, why, "Why this hold wins")
     expect(explanation).to_contain_text("2 holds tie for best")
@@ -573,6 +738,97 @@ def tied_hint(page: Page, evidence: Path) -> None:
     expect(explanation).to_contain_text(f"A♠ averages {exact} credits per hand")
     expect(explanation).to_contain_text(f"K♥ averages {exact}")
     page.screenshot(path=evidence / "tied-explanation.png")
+
+
+def tied_wrong_hold(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["2s", "6s", "Ts", "Kh", "Ad"], 0)
+    for name in ("King of hearts", "Ace of diamonds"):
+        viewport_tap(page, page.get_by_role("button", name=name, exact=True))
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.get_by_text("Close miss", exact=True)).to_be_visible()
+    expect(page.locator("#cardsGrid .best-outline")).to_have_count(1)
+    expect(page.locator("#cardsGrid .close-outline")).to_have_count(1)
+    expect(page.locator("#cardsGrid .best-outline.close-outline")).to_have_count(0)
+    expect(page.locator("#playStreak")).to_have_text("0")
+    expect(page.locator("#playEvAccuracy")).to_have_text("99.74%")
+    show = page.get_by_role("button", name="Show EVs", exact=True)
+    viewport_tap(page, show)
+    chart = page.get_by_role("dialog", name="Exact Hold EVs")
+    expect(chart.get_by_role("row")).to_have_count(33)
+    best = chart.locator("tr.is-best")
+    expect(best).to_have_count(2)
+    for name in ("King of hearts", "Ace of diamonds"):
+        row = best.filter(has=page.get_by_role("img", name=name, exact=True))
+        expect(row.get_by_role("img")).to_have_count(1)
+        expect(row).to_contain_text("0.4050")
+    expect(chart.locator("tr.is-user")).to_have_class(re.compile(r"\bis-close\b"))
+    expect(chart.locator("tr.is-user")).to_contain_text("-0.0011")
+    page.screenshot(path=evidence / "non-nested-tied-evs.png")
+
+
+def checker_tied_holds(page: Page, evidence: Path) -> None:
+    viewport_tap(page, page.get_by_role("tab", name="Checker", exact=True))
+    deck = page.get_by_role("group", name="Full deck, pick five cards")
+    for name in ("2 of spades", "6 of spades", "10 of spades", "King of hearts", "Ace of diamonds"):
+        card = deck.get_by_role("button", name=name, exact=True)
+        card.evaluate("node => node.scrollIntoView({block: 'center'})")
+        viewport_tap(page, card)
+    verdict = page.locator("#verdictBox")
+    expect(verdict.get_by_role("img", name="King of hearts", exact=True)).to_be_visible()
+    expect(verdict.get_by_role("img", name="Ace of diamonds", exact=True)).to_be_visible()
+    expect(verdict).to_contain_text("2 holds have the same EV")
+    expect(page.locator("#cardsGrid .best-outline")).to_have_count(1)
+    verdict.evaluate("node => node.scrollIntoView({block: 'center'})")
+    page.screenshot(path=evidence / "checker-non-nested-tie.png")
+
+
+def standard_wager_estimates(page: Page, evidence: Path) -> None:
+    viewport_tap(page, page.get_by_role("button", name="MENU", exact=True))
+    settings = page.get_by_role("dialog", name="Game & settings")
+    aggregate = settings.locator("#rtpLine")
+    expect(aggregate).to_contain_text("Return 98.7864%")
+    expect(aggregate).to_contain_text("SD $32.29/hand")
+    settings.locator("#gameSelect").select_option("bp_8_5")
+    settings.get_by_role("button", name="Bet Max", exact=True).tap()
+    expect(aggregate).to_contain_text("Return 99.17%")
+    expect(aggregate).to_contain_text("SD $22.86/hand")
+    settings.locator("#gameSelect").select_option("job_9_5")
+    expect(aggregate).to_contain_text("Return 98.45%")
+    expect(aggregate).to_contain_text("SD $22.08/hand")
+    expect(aggregate).to_contain_text("Optimal play at 5 coins")
+    settings.get_by_role("button", name="1 coin", exact=True).tap()
+    expect(aggregate).to_contain_text("Return 97.22%")
+    expect(aggregate).to_contain_text("SD $2.20/hand")
+    expect(aggregate).to_contain_text("Net EV -$0.03/hand")
+    expect(aggregate).to_contain_text("Optimal play at 1 coin with the reduced royal payout")
+    aggregate.scroll_into_view_if_needed()
+    page.screenshot(path=evidence / "reduced-royal-aggregate.png")
+
+
+def custom_wager_summary(page: Page, evidence: Path) -> None:
+    viewport_tap(page, page.get_by_role("button", name="MENU", exact=True))
+    settings = page.get_by_role("dialog", name="Game & settings")
+    settings.locator(".custom-pt-editor > summary").tap()
+    for payout in settings.locator("#customPtBox input[type=number]").all():
+        payout.fill("0")
+    settings.locator("#pt_rf").fill("25000")
+    settings.get_by_role("button", name="Save & Apply", exact=True).tap()
+    expect(settings.locator("#customPtSavedMsg")).to_have_text("Paytable applied.")
+    aggregate = settings.locator("#rtpLine")
+    expect(aggregate).to_contain_text("Custom return, SD and net EV require a full strategy calculation")
+    expect(aggregate.locator("b")).to_have_count(0)
+    settings.get_by_role("button", name="Close", exact=True).tap()
+    restore_deal(page, ["Ts", "Js", "Qs", "Ks", "As"], 31, 0.25)
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.locator("[data-best-payout]")).to_have_attribute("data-best-payout", "125000")
+    expect(page.locator("[data-best-payout]")).to_contain_text("$31,250.00 / hand")
+    show = page.get_by_role("button", name="Show EVs", exact=True)
+    viewport_tap(page, show)
+    chart = page.get_by_role("dialog", name="Exact Hold EVs")
+    best = chart.locator("tr.is-best")
+    expect(best.get_by_role("img")).to_have_count(5)
+    expect(best).to_contain_text("$31,250.00")
+    page.screenshot(path=evidence / "custom-royal-evs.png")
 
 
 def checker_hint(page: Page, evidence: Path) -> None:
@@ -666,7 +922,15 @@ def new_page(browser: Browser, width: int, height: int, url: str) -> Page:
     page = browser.new_page(viewport={"width": width, "height": height}, is_mobile=width < 1000, has_touch=True)
     page.set_default_timeout(4500)
     page.add_init_script(DEAL_SEED)
-    page.goto(url)
+    response = page.goto(url)
+    loads = HTML_LOADS.get()
+    if loads is not None:
+        if response is None or not response.ok:
+            raise RuntimeError(f"Cannot identify the tested HTML at {url}")
+        digest = sha256(response.body()).hexdigest()
+        if loads and digest != loads[0]:
+            raise RuntimeError(f"The trainer HTML changed during the browser suite at {url}")
+        loads.append(digest)
     return page
 
 
@@ -689,10 +953,10 @@ def collect_trainer(browser: Browser, url: str, evidence: Path, width: int, heig
     page = new_page(browser, width, height, url)
     page.screenshot(path=evidence / "first-screen.png")
     tag = f"{browser.browser_type.name} {width}×{height}"
-    if (width, height) in PORTRAIT + LANDSCAPE:
-        collect(checks, f"{tag} title, spacing, progress and Draw tap area", lambda: phone_layout(page, width, height))
-    if collect(checks, f"{tag} first-fold Trainer, pays, holds and grade", lambda: trainer_journey(page, evidence)):
-        if not collect(checks, f"{tag} direct Show EVs, 32 rows, close, reload and next deal", lambda: review_trainer(page, evidence)):
+    if (width, height) in plan.PORTRAIT + plan.LANDSCAPE:
+        collect(checks, f"{tag} {plan.TITLE_LAYOUT}", lambda: phone_layout(page, width, height))
+    if collect(checks, f"{tag} {plan.TRAINER_FIRST_FOLD}", lambda: trainer_journey(page, evidence)):
+        if not collect(checks, f"{tag} {plan.TRAINER_REVIEW}", lambda: review_trainer(page, evidence)):
             if page.get_by_role("button", name="Show EVs", exact=True).count() == 0:
                 pays = page.get_by_role("button", name="SEE PAYS / EVs", exact=True)
                 collect(checks, f"{tag} legacy paytable route to 32 EV rows", lambda: check_chart(page, pays, evidence / "legacy-chart.png"))
@@ -701,62 +965,37 @@ def collect_trainer(browser: Browser, url: str, evidence: Path, width: int, heig
 
 def collect_quizzes(browser: Browser, url: str, dest: Path, checks: list[dict[str, str]]) -> None:
     engine = browser.browser_type.name
-    for width, height in ((320, 488), (390, 844)):
+    for width, height in plan.PAIRED_QUIZ_SIZES:
         evidence = dest / f"{engine}-quiz-{width}x{height}"
         evidence.mkdir(parents=True, exist_ok=True)
         page = new_page(browser, width, height, url)
-        collect(checks, f"{engine} {width}×{height} paired entry, anti-peek, chart and review", lambda: pair_gate(page, evidence))
+        collect(checks, plan.name(engine, width, height, plan.PAIRED_QUIZ), lambda: pair_gate(page, evidence))
         page.close()
     evidence = dest / f"{engine}-quiz-middle-320x488"
     evidence.mkdir(parents=True, exist_ok=True)
-    page = new_page(browser, 320, 488, url)
-    collect(checks, f"{engine} 320×488 normal quiz first-fold DRAW", lambda: quiz_entry(page, evidence, "Middle Holds", "DRAW"))
+    page = new_page(browser, *plan.NORMAL_QUIZ_SIZE, url)
+    collect(checks, plan.name(engine, *plan.NORMAL_QUIZ_SIZE, plan.NORMAL_QUIZ),
+            lambda: quiz_entry(page, evidence, "Middle Holds", "DRAW"))
     page.close()
 
 
 def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[str, str]], *, landscape: bool) -> None:
     engine = browser.browser_type.name
-    hint_cases = [(320, 488, denom) for denom in (1, 25, 100, 10000)]
-    if landscape:
-        hint_cases.append((568, 320, 1))
+    hint_cases = plan.HINT_CASES + (plan.LANDSCAPE_HINT_CASES if landscape else [])
     for width, height, denom in hint_cases:
         evidence = dest / f"{engine}-{width}x{height}-why-{denom}"
         evidence.mkdir(parents=True, exist_ok=True)
         page = new_page(browser, width, height, url)
-        collect(checks, f"{engine} {width}×{height} Why? at ${denom:g}/coin", lambda: trainer_hint(page, evidence, denom))
+        collect(checks, plan.name(engine, width, height, plan.hint_label(denom)),
+                lambda: trainer_hint(page, evidence, denom))
         page.close()
-    detail_cases = [
-        (320, 488, "Ordinary Quiz inline Why and review", ordinary_quiz_review),
-        (320, 488, "Cross Trainer inline Why and review", cross_trainer_review),
-        (320, 488, "Large wager inline Why and EV above cards", large_wager_inline_review),
-        (320, 488, "Three to a royal explanation after reload", royal_hint),
-        (1280, 900, "Three to a royal explanation after reload", royal_hint),
-        (390, 844, "Royal rule and actual wrong-hold loss", royal_actual_loss),
-        (390, 844, "Ordinary hold explanation", ordinary_hint),
-        (390, 844, "Tied holds explanation", tied_hint),
-        (320, 488, "Checker deck and hint", checker_hint),
-        (360, 640, "Checker deck and hint", checker_hint),
-        (375, 667, "Checker deck and hint", checker_hint),
-        (390, 844, "Checker deck and hint", checker_hint),
-        (320, 488, "Checker keeps keyboard focus visible", checker_keyboard_focus),
-        (320, 488, "Compact incorrect hold correction and badges", compact_correction),
-        (320, 488, "Rapid Deal and first-tap Draw with and without holds", first_tap_draw),
-        (390, 844, "Edge taps on Hold and Draw", edge_taps),
-        (390, 844, "Pinch policy on playfield and scroll panels", pinch_policy),
-        (320, 488, "Inline EV and explanation above cards", inline_review_above_hand),
-        (390, 844, "Inline EV and explanation above cards", inline_review_above_hand),
-        (430, 932, "Inline EV and explanation above cards", inline_review_above_hand),
-        (320, 488, "Enlarged practice progress and wager", large_text_progress),
-        (390, 844, "Empty Replay actions", replay_empty),
-        (320, 488, "Populated Replay, chart, retests and isolated progress", populated_replay),
-    ]
-    if landscape:
-        detail_cases.append((653, 280, "Landscape inline Why and EV visible", landscape_inline_review))
-    for width, height, name, journey in detail_cases:
-        evidence = dest / f"{engine}-{width}x{height}-{name.lower().replace(' ', '-')}"
+    detail_cases = plan.DETAIL_CASES + (plan.LANDSCAPE_DETAILS if landscape else [])
+    for width, height, label, handler in detail_cases:
+        journey = globals()[handler]
+        evidence = dest / f"{engine}-{width}x{height}-{label.lower().replace(' ', '-')}"
         evidence.mkdir(parents=True, exist_ok=True)
         page = new_page(browser, width, height, url)
-        collect(checks, f"{engine} {width}×{height} {name}", lambda: journey(page, evidence))
+        collect(checks, plan.name(engine, width, height, label), lambda: journey(page, evidence))
         page.close()
 
 
@@ -771,18 +1010,45 @@ def main() -> int:
     dest.mkdir(parents=True, exist_ok=True)
     url = args.target if "://" in args.target else Path(args.target).resolve().as_uri()
     checks: list[dict[str, str]] = []
-    with sync_playwright() as playwright:
-        for engine in (playwright.chromium, playwright.webkit):
-            browser = engine.launch()
-            shapes = PORTRAIT if args.portrait_only else PORTRAIT + LANDSCAPE + DESKTOP
-            for width, height in shapes:
-                collect_trainer(browser, url, dest / f"{engine.name}-{width}x{height}", width, height, checks)
-            collect_quizzes(browser, url, dest, checks)
-            collect_details(browser, url, dest, checks, landscape=not args.portrait_only)
-            browser.close()
-    (dest / "results.json").write_text(json.dumps(checks, indent=2) + "\n")
+    runner = Path(__file__)
+    case_plan = Path(plan.__file__)
+    runner_sha = sha256(runner.read_bytes()).hexdigest()
+    plan_sha = sha256(case_plan.read_bytes()).hexdigest()
+    loads: list[str] = []
+    token = HTML_LOADS.set(loads)
+    try:
+        with sync_playwright() as playwright:
+            for engine_name in plan.ENGINES:
+                engine = getattr(playwright, engine_name)
+                browser = engine.launch()
+                shapes = plan.PORTRAIT if args.portrait_only else plan.PORTRAIT + plan.LANDSCAPE + plan.DESKTOP
+                for width, height in shapes:
+                    collect_trainer(browser, url, dest / f"{engine.name}-{width}x{height}", width, height, checks)
+                collect_quizzes(browser, url, dest, checks)
+                collect_details(browser, url, dest, checks, landscape=not args.portrait_only)
+                browser.close()
+    finally:
+        HTML_LOADS.reset(token)
+    if not loads or sha256(runner.read_bytes()).hexdigest() != runner_sha or sha256(case_plan.read_bytes()).hexdigest() != plan_sha:
+        raise RuntimeError("The browser suite did not identify one stable runner and HTML artifact")
+    results = dest / "results.json"
+    results_bytes = (json.dumps(checks, indent=2) + "\n").encode()
+    results.write_bytes(results_bytes)
+    provenance = {
+        "schemaVersion": 2,
+        "profile": "portrait-only" if args.portrait_only else "full",
+        "htmlSha256": loads[0],
+        "resultsSha256": sha256(results_bytes).hexdigest(),
+        "runnerSha256": runner_sha,
+        "planSha256": plan_sha,
+        "checkCount": len(checks),
+        "documentsLoaded": len(loads),
+    }
+    results.with_suffix(".provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     failures = sum(check["result"] == "FAIL" for check in checks)
     print(f"{len(checks) - failures} passed, {failures} failed")
+    if not failures and not args.portrait_only and {check["name"] for check in checks} != plan.plan_names():
+        raise RuntimeError("The browser suite did not run every planned case")
     return int(failures > 0)
 
 
