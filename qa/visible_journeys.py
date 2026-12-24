@@ -686,6 +686,67 @@ def restore_deal(page: Page, cards: list[str], mask: int, denomination: float = 
     page.reload()
 
 
+def cabinet_portrait(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["6c", "3c", "Ad", "Qs", "4s"], 0)
+    expect(page.locator(".app")).to_have_css("background-color", "rgb(9, 9, 143)")
+    action = page.locator("#checkBtn")
+    expect(action).to_have_css("color", "rgb(21, 17, 6)")
+    expect(action).to_have_css("background-image", re.compile(r"linear-gradient.*255, 223, 38"))
+    expect(action).to_have_css("box-shadow", re.compile(r"inset"))
+
+    backs = page.locator(".cabinet-backs")
+    if page.viewport_size["height"] >= 821:
+        expect(backs).to_be_visible()
+        expect(backs).to_have_attribute("aria-hidden", "true")
+        expect(backs).to_have_css("pointer-events", "none")
+        mini_pays = page.locator("#machinePays")
+        expect(mini_pays).to_have_css("border-top-color", "rgb(255, 98, 70)")
+        expect(mini_pays.get_by_role("cell").first).to_have_css("background-color", "rgb(244, 203, 45)")
+    else:
+        expect(backs).to_be_hidden()
+
+    cards = page.locator("#cardsGrid .card-slot")
+    card_images = cards.locator(".card-img")
+    expect(card_images).to_have_count(5)
+    page.wait_for_function("""() => [...document.querySelectorAll('#cardsGrid .card-img')].every(
+      card => card.complete && card.naturalWidth === 240 && card.naturalHeight === 349
+    )""")
+    position = hand_position(page)
+    action_box = action.bounding_box()
+    page.screenshot(path=evidence / "cabinet-before.png")
+
+    pays = page.locator("#evsBtn")
+    viewport_tap(page, pays, minimum_height=44)
+    row = page.locator("#payMarquee .pt-row").filter(has_text="ROYAL FLUSH").first
+    payout = row.get_by_role("cell")
+    expect(payout).to_have_text("4000")
+    expect(payout).to_have_css("background-color", "rgb(244, 203, 45)")
+    expect(payout).to_have_css("color", "rgb(21, 17, 6)")
+    page.screenshot(path=evidence / "cabinet-paytable.png")
+    page.keyboard.press("Escape")
+    expect(pays).to_be_focused()
+
+    viewport_tap(page, cards.nth(0))
+    viewport_tap(page, cards.nth(2))
+    expect(page.locator("#cardsGrid .held")).to_have_count(2)
+    page.screenshot(path=evidence / "cabinet-held.png")
+    viewport_tap(page, action, minimum_height=56)
+    expect(action).to_have_text("DEAL")
+    expect(backs).to_have_count(0)
+    inline_feedback_above_cards(page)
+    graded = hand_position(page)
+    assert graded["pageScroll"] == position["pageScroll"]
+    assert [card[2:] for card in graded["cards"]] == [card[2:] for card in position["cards"]]
+    assert action.bounding_box() == action_box, "The cabinet moved Draw while grading"
+    if page.viewport_size["width"] <= 359:
+        report = page.locator("#verdictBox")
+        expect(report.locator(".review-extra:not([data-cost])")).to_be_hidden()
+        report_bottom = report.bounding_box()["y"] + report.bounding_box()["height"]
+        cost = report.locator("[data-cost]").bounding_box()
+        assert cost and cost["y"] + cost["height"] <= report_bottom, "Compact grade cost clips"
+    page.screenshot(path=evidence / "cabinet-graded.png")
+
+
 def trainer_hint(page: Page, evidence: Path, denomination: float) -> None:
     restore_deal(page, ["Ad", "3s", "Kh", "2s", "Tc"], 1, denomination)
     expect(page.get_by_role("button", name="Ace of diamonds held")).to_be_visible()
