@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timedelta, timezone
 import json
 import re
 from pathlib import Path
@@ -130,8 +131,65 @@ def compact_correction(page: Page, evidence: Path) -> None:
     expect(badges).to_have_count(2)
     for badge in badges.all():
         box = badge.bounding_box()
-        assert box and box["y"] + box["height"] <= readout["y"], "BEST badge overlaps the wager row"
+        assert box and (box["y"] + box["height"] <= readout["y"] or
+                        box["y"] >= readout["y"] + readout["height"]), "BEST badge overlaps the wager row"
     page.screenshot(path=evidence / "compact-correction.png")
+
+
+def first_tap_draw(page: Page, evidence: Path) -> None:
+    start = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    page.clock.install(time=start)
+    page.clock.pause_at(start + timedelta(minutes=1))
+    page.reload()
+    draw = page.get_by_role("button", name="DRAW", exact=True)
+    deal = page.get_by_role("button", name="DEAL", exact=True)
+    viewport_tap(page, draw, minimum_height=44)
+    viewport_tap(page, deal, minimum_height=44)
+    expect(deal).to_be_in_viewport(ratio=1)
+
+    page.clock.run_for(300)  # Leave the result visible before deliberately starting a new hand.
+    viewport_tap(page, deal, minimum_height=44)
+    expect(draw).to_be_in_viewport(ratio=1)
+    card = card_buttons(page).first
+    viewport_tap(page, card)
+    expect(card).to_have_attribute("aria-pressed", "true")
+    viewport_tap(page, draw, minimum_height=44)
+    expect(deal).to_be_in_viewport(ratio=1)
+    expect(card).to_have_attribute("aria-pressed", "true")
+
+    page.clock.run_for(300)
+    viewport_tap(page, deal, minimum_height=44)
+    expect(draw).to_be_in_viewport(ratio=1)
+    viewport_tap(page, draw, minimum_height=44)
+    expect(deal).to_be_in_viewport(ratio=1)
+    page.screenshot(path=evidence / "first-draw-tap.png")
+
+
+def inline_review_above_hand(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
+    cards = page.locator("#cardsGrid")
+    start = bookend(page, cards)
+    draw = page.get_by_role("button", name="DRAW", exact=True)
+    draw_box = draw.bounding_box()
+    assert draw_box and page.viewport_size
+    assert draw_box["y"] + draw_box["height"] >= page.viewport_size["height"] * 0.88
+    page.screenshot(path=evidence / "ungraded.png")
+    viewport_tap(page, draw, minimum_height=56)
+    expect(page.locator("#checkBtn")).to_have_text("DEAL")
+    expect(page.locator("#checkBtn")).to_be_in_viewport(ratio=1)
+    assert bookend(page, cards) == start, "Cards moved when the EV review appeared"
+    comparison = page.locator(".ev-comparison")
+    expect(comparison.locator("[data-your-payout]")).to_have_text("Your EV $1.54 / hand")
+    expect(comparison.locator("[data-best-payout]")).to_have_text("Best EV $7.10 / hand ($70.95 / 10 plays)")
+    explanation = page.locator(".inline-review")
+    expect(explanation).to_contain_text("keeps a live royal and 44 regular flush draws")
+    cards_box = cards.bounding_box()
+    assert cards_box
+    for panel in (comparison, explanation):
+        expect(panel).to_be_in_viewport(ratio=1)
+        box = panel.bounding_box()
+        assert box and box["y"] + box["height"] <= cards_box["y"], "Review must be above the cards"
+    page.screenshot(path=evidence / "graded-review-above-hand.png")
 
 
 def checker_keyboard_focus(page: Page, evidence: Path) -> None:
@@ -199,6 +257,35 @@ def quiz_entry(page: Page, evidence: Path, name: str, action: str) -> None:
     expect(page.get_by_role("button", name=action, exact=True)).to_be_in_viewport(ratio=1)
 
 
+def hand_position(page: Page) -> dict[str, object]:
+    return page.locator("#cardsGrid .card-slot").evaluate_all("""cards => ({
+      pageScroll: window.scrollY,
+      cards: cards.map(card => {
+        const {x, y, width, height} = card.getBoundingClientRect();
+        return [card.dataset.cardKey, card.getAttribute('aria-pressed'), x, y, width, height];
+      })
+    })""")
+
+
+def open_review(page: Page, opener: Locator, title: str) -> tuple[Locator, dict[str, object]]:
+    panel = page.get_by_role("dialog", name=title, exact=True)
+    expect(panel).to_be_hidden()
+    before = hand_position(page)
+    viewport_tap(page, opener)
+    expect(panel).to_be_in_viewport(ratio=1)
+    assert panel.evaluate("node => node.matches(':modal')")
+    expect(panel.get_by_role("heading", name=title, exact=True)).to_be_focused()
+    expect(panel.get_by_role("button", name="Back to hand", exact=True)).to_be_in_viewport(ratio=1)
+    assert hand_position(page) == before, "Opening the review moved the hand or page"
+    return panel, before
+
+
+def check_review_closed(page: Page, panel: Locator, opener: Locator, before: dict[str, object]) -> None:
+    expect(panel).to_be_hidden()
+    expect(opener).to_be_focused()
+    assert hand_position(page) == before, "Closing the review did not return to the same hand position"
+
+
 def pair_gate(page: Page, evidence: Path) -> None:
     quiz_entry(page, evidence, "Single-Discard Flips", "LOCK HAND A")
     locked = page.get_by_role("button", name="LOCK HAND A", exact=True)
@@ -215,11 +302,34 @@ def pair_gate(page: Page, evidence: Path) -> None:
     expect(review).to_be_in_viewport(ratio=1)
     chart = page.get_by_role("button", name=re.compile(r"^Show (?:Hand B )?EVs$"))
     check_chart(page, chart, evidence / "pair-chart.png")
-    viewport_tap(page, review)
-    expect(page.get_by_role("heading", name="Pair comparison")).to_be_focused()
+    panel, before = open_review(page, review, "Pair comparison")
     page.screenshot(path=evidence / "pair-review.png")
-    page.get_by_role("button", name="Back to hand", exact=True).tap()
-    expect(review).to_be_focused()
+    exact_values = panel.locator(".pair-factors tbody td:last-child")
+    expect(exact_values).to_have_count(2)
+    assert exact_values.evaluate_all("""cells => cells.every(cell => {
+      const range = document.createRange();
+      range.selectNodeContents(cell);
+      const rects = [...range.getClientRects()].filter(rect => rect.width > 0);
+      const bounds = cell.getBoundingClientRect();
+      return rects.length === 1 && rects[0].left >= bounds.left - 0.5 && rects[0].right <= bounds.right + 0.5;
+    })"""), "Exact pair EV values wrapped or overflowed their cells"
+    back = panel.get_by_role("button", name="Back to hand", exact=True)
+    if page.viewport_size and page.viewport_size["height"] <= 500:
+        scrolled = panel.evaluate("""dialog => {
+          const scroller = [dialog, ...dialog.querySelectorAll('*')].find(element =>
+            /auto|scroll/.test(getComputedStyle(element).overflowY) && element.scrollHeight > element.clientHeight
+          );
+          if (!scroller) return false;
+          scroller.scrollTop = scroller.scrollHeight;
+          return scroller.scrollTop > 0;
+        }""")
+        assert scrolled, "Long pair comparison must scroll within the compact dialog"
+        expect(panel.get_by_role("table", name="Discard impact by payout category").get_by_role("row").last).to_be_in_viewport()
+        expect(back).to_be_in_viewport(ratio=1)
+        assert hand_position(page) == before, "Scrolling the review moved the hand or play screen"
+        page.screenshot(path=evidence / "pair-review-scrolled.png")
+    viewport_tap(page, back, minimum_height=44)
+    check_review_closed(page, panel, review, before)
 
 
 def check_why(page: Page, evidence: Path, *, visible_before_scroll: bool) -> None:
@@ -230,15 +340,12 @@ def check_why(page: Page, evidence: Path, *, visible_before_scroll: bool) -> Non
         # Checker pickers can sit below the result, in the page scroll. This just returns
         # to the published verdict, then checks the visible button without inner scrolling.
         page.get_by_text(re.compile(r"^Best:.*K")).scroll_into_view_if_needed()
-    viewport_tap(page, why)
-    heading = page.get_by_role("heading", name="Why this hold wins")
-    expect(heading).to_be_focused()
-    explanation = page.get_by_role("region", name="Why this hold wins")
+    explanation, before = open_review(page, why, "Why this hold wins")
     expect(explanation.get_by_text(re.compile(r"\+0\.005382 cr/hand"))).to_be_visible()
     expect(explanation).to_contain_text(re.compile(r"wheel", re.IGNORECASE))
     page.screenshot(path=evidence / "why-open.png")
-    page.get_by_role("button", name="Back to hand", exact=True).tap()
-    expect(why).to_be_focused()
+    page.keyboard.press("Escape")
+    check_review_closed(page, explanation, why, before)
 
 
 def restore_deal(page: Page, cards: list[str], mask: int, denomination: float = 1) -> None:
@@ -275,8 +382,7 @@ def royal_hint(page: Page, evidence: Path) -> None:
     expect(page.get_by_text("3-royal vs 4-Broadway · +4.116559 cr/hand", exact=True)).to_be_in_viewport(ratio=1)
     page.screenshot(path=evidence / "royal-graded.png")
     page.reload()
-    viewport_tap(page, why)
-    explanation = page.get_by_role("region", name="Why this hold wins")
+    explanation, before = open_review(page, why, "Why this hold wins")
     expect(explanation).to_contain_text("+4.116559 cr/hand")
     expect(explanation).to_contain_text("10 of hearts and King of hearts make the only royal")
     expect(explanation).to_contain_text("King of spades removes 4 ordinary straight completions")
@@ -284,16 +390,16 @@ def royal_hint(page: Page, evidence: Path) -> None:
     expect(explanation).to_contain_text("4 of 47 draws")
     expect(explanation).to_contain_text("keep three to a live royal with an ace over four mixed-suit cards to Broadway")
     page.screenshot(path=evidence / "royal-explanation.png")
-    page.get_by_role("button", name="Back to hand", exact=True).tap()
-    expect(why).to_be_focused()
+    viewport_tap(page, explanation.get_by_role("button", name="Back to hand", exact=True), minimum_height=44)
+    check_review_closed(page, explanation, why, before)
 
 
 def royal_actual_loss(page: Page, evidence: Path) -> None:
     restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
     expect(page.get_by_text("Incorrect", exact=True)).to_be_visible()
-    viewport_tap(page, page.get_by_role("button", name="Why?", exact=True))
-    explanation = page.get_by_role("region", name="Why this hold wins")
+    why = page.get_by_role("button", name="Why?", exact=True)
+    explanation, _ = open_review(page, why, "Why this hold wins")
     expect(explanation).to_contain_text("+4.116559 cr/hand")
     expect(explanation).to_contain_text("Your choice (Discard all) gives up 5.556733 credits per hand.")
     expect(explanation).to_contain_text("keep three to a live royal with an ace over four mixed-suit cards to Broadway")
@@ -305,8 +411,7 @@ def ordinary_hint(page: Page, evidence: Path) -> None:
     why = page.get_by_role("button", name="Why?", exact=True)
     expect(why).to_have_count(0)
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
-    viewport_tap(page, why)
-    explanation = page.get_by_role("region", name="Why this hold wins")
+    explanation, _ = open_review(page, why, "Why this hold wins")
     expect(explanation).to_contain_text("Exact comparison")
     expect(explanation).to_contain_text("J♠ J♣ averages")
     expect(explanation).to_contain_text("Discard all averages")
@@ -320,8 +425,8 @@ def tied_hint(page: Page, evidence: Path) -> None:
     viewport_tap(page, page.get_by_role("button", name="Ace of spades", exact=True))
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
     expect(page.get_by_text("Correct", exact=True)).to_be_visible()
-    viewport_tap(page, page.get_by_role("button", name="Why?", exact=True))
-    explanation = page.get_by_role("region", name="Why this hold wins")
+    why = page.get_by_role("button", name="Why?", exact=True)
+    explanation, _ = open_review(page, why, "Why this hold wins")
     expect(explanation).to_contain_text("2 holds tie for best")
     exact = f"{86677 / 35673:.6f}"
     expect(explanation).to_contain_text(f"A♠ averages {exact} credits per hand")
@@ -475,6 +580,10 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
         (390, 844, "Checker deck and hint", checker_hint),
         (320, 488, "Checker keeps keyboard focus visible", checker_keyboard_focus),
         (320, 488, "Compact incorrect hold correction and badges", compact_correction),
+        (320, 488, "Rapid Deal and first-tap Draw with and without holds", first_tap_draw),
+        (320, 488, "Inline EV and explanation above cards", inline_review_above_hand),
+        (390, 844, "Inline EV and explanation above cards", inline_review_above_hand),
+        (430, 932, "Inline EV and explanation above cards", inline_review_above_hand),
         (320, 488, "Enlarged practice progress and wager", large_text_progress),
         (390, 844, "Empty Replay actions", replay_empty),
         (320, 488, "Populated Replay, chart, retests and isolated progress", populated_replay),

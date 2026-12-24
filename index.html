@@ -4,7 +4,13 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.3" />
+  <meta name="vp-trainer-version" content="1.8.5" />
+  <script>
+    if (window.VpTrainerDevice) {
+      document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1.0, user-scalable=no';
+      document.documentElement.classList.add('android-trainer');
+    }
+  </script>
   <meta name="theme-color" content="#0b2f85" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -50,6 +56,7 @@
       line-height: 1.35;
       overflow-x: hidden;
     }
+    html.android-trainer, .android-trainer body { touch-action: pan-x pan-y; }
 
     .app {
       max-width: 560px;
@@ -265,6 +272,7 @@
       align-items: center;
       touch-action: manipulation;
     }
+    .android-trainer body.hand-in-play .card-slot, .android-trainer .deal-draw { touch-action: none; }
     .hold-badge {
       position: absolute;
       top: -23px;
@@ -1632,6 +1640,27 @@
     }
     .verdict-detail { color: var(--muted); font-family: var(--font); }
     .verdict-detail[data-best-payout] { color: var(--text); font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .ev-comparison {
+      display: flex;
+      flex-wrap: wrap;
+      flex: none;
+      gap: 0 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .inline-review {
+      flex: none;
+      padding: 7px 9px;
+      border-inline-start: 2px solid #a5bdea;
+      border-radius: 0 8px 8px 0;
+      background: #0d224299;
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .inline-review p { margin: 0; }
+    .inline-review .memory-hint + p { margin-top: 2px; }
+    .inline-review strong { color: var(--gold); }
     .hint-line { height: auto; min-height: 0; overflow: visible; font-size: 11px; line-height: 1.25; }
     .memory-hint { font-size: 12px; font-weight: 600; color: #f9e4b8; font-variant-numeric: tabular-nums; }
     .memory-hint strong { display: block; color: var(--gold); }
@@ -1642,12 +1671,8 @@
       text-align: left; cursor: pointer; min-height: 24px;
     }
     .hint-summary span:last-child { color: #f9e4b8; text-decoration: underline; }
-    .hold-explanation {
-      padding: 10px 12px; border: 1px solid #6f91b7; border-radius: var(--radius);
-      background: #102648; color: var(--text); font-size: 13px; line-height: 1.45;
-    }
-    .hold-explanation h2 { margin: 0; font-size: 15px; }
-    .hold-explanation p { margin: 5px 0 0; }
+    .hold-explanation p { margin: 0; }
+    .hold-explanation p + p { margin-top: 12px; }
     .hold-explanation strong { color: var(--gold); }
     .quiz-tag { color: #d3e5f9; background: #3b82902c; }
     body.cross-mode .verdict {
@@ -1787,7 +1812,7 @@
     }
 
     /* The menu scrolls independently of the anchored playfield. */
-    body.menu-open, body.pays-open { overflow-y: hidden; }
+    body.menu-open, body.pays-open, body.review-open { overflow-y: hidden; }
     .settings-panel.open {
       top: calc(var(--app-top) + var(--header-height) + 2px);
       width: min(514px, calc(100vw - 24px));
@@ -1994,14 +2019,35 @@
     .royal-rules-matrix dt { color: var(--gold); font-weight: 800; }
     .royal-rules-matrix dd { margin: 2px 0 0; }
     .royal-rules-matrix strong { font-weight: 750; }
-    .pair-review {
-      padding: 12px;
+    .hand-review {
+      position: fixed;
+      inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+             max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      width: min(560px, calc(100% - max(12px, env(safe-area-inset-left)) - max(12px, env(safe-area-inset-right))));
+      max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom)));
+      margin: auto;
+      padding: 0;
       border: 1px solid #6f91b7;
       border-radius: var(--radius);
       background: #102755;
       color: var(--text);
+      overflow: auto;
+      overscroll-behavior: contain;
+      font-size: 14px;
+      line-height: 1.45;
     }
-    .pair-review h2 { margin: 0; font-size: 16px; }
+    .hand-review::backdrop { background: #020911bf; }
+    .review-heading {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      padding: 10px 12px;
+      border-bottom: 1px solid #6f91b7;
+      background: #102755;
+    }
+    .review-heading h2 { font: 750 clamp(16px, 4.5vw, 22px)/1.2 var(--font); }
+    .review-heading .btn-sm { min-height: 44px; max-width: 48%; flex: 0 0 auto; }
+    .review-body { padding: 12px; overflow-wrap: anywhere; }
     .pair-review h3 { margin: 12px 0 3px; font-size: 14px; }
     .pair-review p { margin: 6px 0; font-size: 12px; line-height: 1.4; }
     .pair-review table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
@@ -2015,10 +2061,10 @@
     .pair-review .pair-win { color: var(--gold); font-weight: 800; }
     .pair-review .pair-factors th:nth-child(2), .pair-review .pair-factors td:nth-child(2) { text-align: left; }
     .pair-review .pair-factors th:first-child { width: 29%; }
-    .pair-review .pair-factors th:last-child { width: 24%; }
+    .pair-review .pair-factors th:last-child { width: 28%; }
+    body:not(.system-large-text) .pair-review .pair-factors td:last-child { white-space: nowrap; }
     .pair-factors small { font-size: 11px; line-height: 1.4; }
     .pair-hint { color: #f9e4b8; font-size: 12px; line-height: 1.3; }
-    .pair-review[hidden] { display: none; }
     .deal-draw.pair-action { font-size: clamp(15px, 4vw, 20px); letter-spacing: .07em; }
     body.checker-mode .app { --verdict-height: 76px; }
     body.checker-mode .table-area { padding-top: 6px; }
@@ -2113,6 +2159,105 @@
       body.hand-in-play #modePanel { gap: 3px; }
       body.hand-in-play .table-area { padding-block: 38px 5px; }
       body.hand-in-play .hold-badge { top: -17px; }
+    }
+    @media (max-width: 600px) and (orientation: portrait) {
+      body.hand-in-play:not(.system-large-text) .app { height: max(100svh, 480px); min-height: 0; }
+      body.hand-in-play:not(.system-large-text) #modePanel {
+        flex: 1 1 0;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "pays" "verdict" "wager" "cards";
+        grid-template-rows: auto minmax(92px, 1fr) auto auto;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) {
+        grid-template-areas: "progress" "pays" "verdict" "wager" "cards";
+        grid-template-rows: auto auto minmax(68px, 1fr) auto auto;
+      }
+      body.hand-in-play:not(.system-large-text) .quiz-progress-bar { grid-area: progress; }
+      body.hand-in-play:not(.system-large-text) .machine-paytable { grid-area: pays; }
+      body.hand-in-play:not(.system-large-text) .verdict {
+        grid-area: verdict;
+        height: auto;
+        min-height: 0;
+        max-height: none;
+      }
+      body.hand-in-play:not(.system-large-text) .machine-readout { grid-area: wager; height: 29px; }
+      body.hand-in-play:not(.system-large-text) .table-area {
+        grid-area: cards;
+        padding-bottom: 14px;
+        border: 1px solid #7192d5a8;
+        border-bottom: 0;
+        border-radius: 13px 13px 0 0;
+        background: #0b225e;
+      }
+      body.hand-in-play:not(.system-large-text) .best-tag { bottom: -7px; }
+      body.hand-in-play:not(.system-large-text) .controls { margin-top: calc(-1 * var(--app-gap)); }
+      body.hand-in-play:not(.system-large-text) .deal-draw { border-radius: 4px 4px 12px 12px; }
+    }
+    @media (max-width: 600px) and (min-height: 721px) and (orientation: portrait) {
+      body.hand-in-play:not(.system-large-text) .machine-pays {
+        height: clamp(120px, 19svh, 196px);
+      }
+    }
+    @media (max-width: 600px) and (max-height: 640px) and (orientation: portrait) {
+      body.hand-in-play:not(.system-large-text) #modePanel {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.58fr);
+        grid-template-areas: "pays wager" "verdict verdict" "cards cards";
+        grid-template-rows: auto minmax(92px, 1fr) auto;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) {
+        grid-template-areas: "progress progress" "pays wager" "verdict verdict" "cards cards";
+        grid-template-rows: auto auto minmax(68px, 1fr) auto;
+      }
+      body.hand-in-play:not(.system-large-text) .machine-pays { display: none; }
+      body.hand-in-play:not(.system-large-text) .machine-paytable-toggle {
+        position: relative;
+        width: 100%;
+        min-height: 44px;
+        align-items: center;
+        padding-inline: 7px;
+        background: #0d2765;
+        border-color: #7192d5a8;
+        font-size: 10px;
+        letter-spacing: .02em;
+      }
+      body.hand-in-play:not(.system-large-text) .machine-paytable-label {
+        padding: 0;
+        border: 0;
+        background: transparent;
+      }
+      body.hand-in-play:not(.system-large-text) .machine-readout {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: 1fr 1fr;
+        height: 44px;
+        min-height: 44px;
+        gap: 0 6px;
+        padding-inline: 6px;
+      }
+      body.hand-in-play:not(.system-large-text) .play-progress {
+        grid-column: 1 / -1;
+        justify-content: space-between;
+        gap: 0 4px;
+      }
+      body.hand-in-play:not(.system-large-text) .mr-bet { font-size: 11px; }
+      body.hand-in-play:not(.system-large-text) .mr-denom { padding: 1px 8px; }
+      body.hand-in-play:not(.system-large-text) .table-area { padding-bottom: 9px; }
+      body.hand-in-play:not(.system-large-text) .verdict { padding: 5px 9px; gap: 2px; }
+      body.hand-in-play .ev-comparison { gap: 0 8px; }
+      body.hand-in-play .ev-comparison .verdict-detail { font-size: 11.5px; line-height: 1.25; }
+      body.hand-in-play .inline-review { padding: 3px 6px; font-size: 11px; line-height: 1.25; }
+      body.hand-in-play .inline-review .memory-hint { font-size: 11px; }
+    }
+    @media (max-width: 600px) and (max-height: 570px) and (orientation: portrait) {
+      body.hand-in-play:not(.system-large-text) .app {
+        padding-bottom: max(6px, calc(env(safe-area-inset-bottom, 0px) + 4px));
+      }
+      body.hand-in-play:not(.system-large-text) .table-area { padding-top: 30px; }
+      body.hand-in-play:not(.system-large-text) .dealt-winner {
+        font-size: clamp(11px, 3.2vw, 13px);
+        line-height: 13px;
+      }
     }
     @media (min-width: 720px) {
       .app { max-width: 640px; }
@@ -2557,13 +2702,15 @@
       <button type="button" class="btn btn-primary deal-draw" id="checkBtn">DRAW</button>
     </section>
 
-    <section class="hold-explanation" id="holdExplanation" aria-labelledby="holdExplanationTitle" hidden>
-      <div class="ev-heading"><h2 id="holdExplanationTitle" tabindex="-1">Why this hold wins</h2>
+    <dialog class="hand-review hold-explanation" id="holdExplanation" aria-labelledby="holdExplanationTitle">
+      <div class="ev-heading review-heading"><h2 id="holdExplanationTitle" tabindex="-1" autofocus>Why this hold wins</h2>
         <button type="button" class="btn-sm" data-return-review>Back to hand</button></div>
-      <p id="holdExplanationDetail"></p>
-      <p><strong>Remember</strong> <span id="holdExplanationRule"></span></p>
-    </section>
-    <section class="pair-review" id="pairReview" aria-label="Pair EV comparison" hidden></section>
+      <div class="review-body">
+        <p id="holdExplanationDetail"></p>
+        <p><strong>Remember</strong> <span id="holdExplanationRule"></span></p>
+      </div>
+    </dialog>
+    <dialog class="hand-review pair-review" id="pairReview" aria-labelledby="pairReviewTitle"></dialog>
 
     <button type="button" id="evBackdrop" tabindex="-1" aria-hidden="true" hidden></button>
     <section class="panel" id="evPanel" role="dialog" aria-modal="true" aria-labelledby="evPanelTitle">
@@ -3930,6 +4077,7 @@
       if (current === undefined || current === lastBrowserSnapshot) return true;
       saveConflictDetected = true;
       endCardDrag();
+      returnToHandReview(false);
       const conflict = document.getElementById("saveConflict");
       document.querySelector(".app").inert = true;
       conflict.hidden = false;
@@ -4250,7 +4398,8 @@
 
     // Vertical page gestures stay native. Track each contact because browsers
     // can omit click events when two fingers touch the screen together.
-    const CARD_TAP_SLOP = 8;
+    const SWIPE_START_SLOP = 8;
+    const TOUCH_TAP_SLOP = 16;
     const cardPointers = new Map();
     let cardDrag = null;
 
@@ -4314,7 +4463,7 @@
       if (!drag.horizontal) {
         const dx = Math.abs(e.clientX - drag.x);
         const dy = Math.abs(e.clientY - drag.y);
-        if (Math.max(dx, dy) < CARD_TAP_SLOP) return true;
+        if (Math.max(dx, dy) < SWIPE_START_SLOP) return true;
         if (dy >= dx) return false;
         drag.horizontal = true;
       }
@@ -4334,7 +4483,8 @@
     }
 
     function crossedTapSlop(pointer, e) {
-      return Math.max(Math.abs(e.clientX - pointer.x), Math.abs(e.clientY - pointer.y)) >= CARD_TAP_SLOP;
+      const limit = e.pointerType === "touch" ? TOUCH_TAP_SLOP : SWIPE_START_SLOP;
+      return Math.max(Math.abs(e.clientX - pointer.x), Math.abs(e.clientY - pointer.y)) >= limit;
     }
 
     window.addEventListener("pointermove", (e) => {
@@ -4351,28 +4501,29 @@
     });
 
     function finishCardDrag(e) {
-      if (!cardDrag) return;
+      if (!cardDrag) return false;
       const drag = cardDrag;
       cardDrag = null;
       stopPendingCardDragTicks(drag);
-      if (checked || currentHand !== drag.hand) return;
+      if (checked || currentHand !== drag.hand) return false;
       const released = e?.type === "pointerup";
       // The last card can appear only in the release sample on a quick swipe.
       if (released) previewCardDrag(drag, e, false);
-      if (!drag.horizontal) return;
+      if (!drag.horizontal) return false;
       if (released && drag.previewMask !== heldMask) {
         heldMask = drag.previewMask;
         saveActiveHand();
       }
       renderCards(0);
+      return true;
     }
 
     function finishCardPointer(e) {
       const pointer = cardPointers.get(e.pointerId);
       if (!pointer) return;
       cardPointers.delete(e.pointerId);
-      if (cardDrag?.pointerId === e.pointerId) finishCardDrag(e);
-      if (e.type !== "pointerup" || checked || currentHand !== pointer.hand || pointer.moved ||
+      const finishedSwipe = cardDrag?.pointerId === e.pointerId && finishCardDrag(e);
+      if (finishedSwipe || e.type !== "pointerup" || checked || currentHand !== pointer.hand || pointer.moved ||
           crossedTapSlop(pointer, e) || cardIndexAtPoint(e.clientX, e.clientY) !== pointer.index) return;
       applyCardHold(pointer.index);
     }
@@ -4537,10 +4688,19 @@
       const payoutCredits = evPayoutCredits(bestEv);
       return `<div class="verdict-detail" data-best-payout="${payoutCredits}">${bestEvText(payoutCredits)}</div>`;
     }
+    function yourEvText(payoutCredits) {
+      return `Your EV ${evCurrency.format(payoutCredits * appState.denom)} / hand`;
+    }
+    function evComparisonDetail(bestEv, chosenEv) {
+      const payoutCredits = evPayoutCredits(chosenEv);
+      return `<div class="ev-comparison">` +
+        `<div class="verdict-detail" data-your-payout="${payoutCredits}">${yourEvText(payoutCredits)}</div>` +
+        bestEvDetail(bestEv) + `</div>`;
+    }
     const SHOW_HOLD_EVS_BUTTON =
       `<button type="button" class="show-hold-evs" data-show-hold-evs aria-haspopup="dialog" aria-controls="evPanel">Show EVs</button>`;
     const WHY_HOLD_BUTTON =
-      `<button type="button" class="why-hold" data-review="holdExplanation" aria-controls="holdExplanation">Why?</button>`;
+      `<button type="button" class="why-hold" data-review="holdExplanation" aria-haspopup="dialog" aria-controls="holdExplanation">Why?</button>`;
     function gradedVerdictHeading(title, { detail = "", hasHint = false, includeEvs = true } = {}) {
       const heading = `<div class="verdict-title"><span>${title}</span>${detail ? `<span>${detail}</span>` : ""}</div>`;
       const actions = (hasHint ? WHY_HOLD_BUTTON : "") + (includeEvs ? SHOW_HOLD_EVS_BUTTON : "");
@@ -4760,6 +4920,8 @@
       } else {
         const bestEvLine = el.verdictBox.querySelector("[data-best-payout]");
         if (bestEvLine) bestEvLine.textContent = bestEvText(Number(bestEvLine.dataset.bestPayout));
+        const yourEvLine = el.verdictBox.querySelector("[data-your-payout]");
+        if (yourEvLine) yourEvLine.textContent = yourEvText(Number(yourEvLine.dataset.yourPayout));
         const costLine = el.verdictBox.querySelector("[data-cost]");
         if (costLine) costLine.textContent = `Cost ${evText(Number(costLine.dataset.cost), true)}`;
         if (wagerChanged && !checked) setIdleVerdict();
@@ -6174,7 +6336,6 @@
     }
 
     function renderMemoryHint(hint) {
-      el.holdExplanation.hidden = !hint;
       if (!hint) return "";
       el.holdExplanationDetail.textContent = `${hint.title}. ${hint.detail}`;
       el.holdExplanationRule.textContent = hint.rule ?? "";
@@ -6436,9 +6597,10 @@
       const penalty = blockers.length
         ? ` ${blockers.map(cardName).join(" and ")} ${blockers.length === 1 ? "removes" : "remove"} ${15 - best.counts[CAT_ST]} ordinary straight completions. Both royal cards are still live.`
         : "";
-      return noteForMatchup({ best, other, winner: "3-royal", alternate: "4-Broadway" },
+      const hint = noteForMatchup({ best, other, winner: "3-royal", alternate: "4-Broadway" },
         `${missing.map(cardName).join(" and ")} make the only royal in ${best.draws.toLocaleString("en-US")} two-card draws. The same hold makes ${best.counts[CAT_FL]} regular flushes.${penalty} Keeping the four mixed-suit Broadway cards makes a straight on ${other.counts[CAT_ST]} of ${other.draws} draws and has zero flush or royal draws.`,
         "On this six-coin Royal STP paytable, keep three to a live royal with an ace over four mixed-suit cards to Broadway.");
+      return { ...hint, summary: `This hold keeps a live royal and ${best.counts[CAT_FL]} regular flush draws.` };
     }
 
     function memoryHintForHand(hand, results, tiedCount) {
@@ -6477,7 +6639,9 @@
       for (const factor of [factors[0], factors.at(-1)]) {
         if (Math.abs(factor.ev) > EPS) detail.push(describePayoutSwing(factor, best, other));
       }
-      return { title, detail: detail.join(" ") };
+      const summary = tied ? `${tiedCount} holds have the same expected payout.` :
+        `The largest gain comes from ${factors[0].name.toLowerCase()} payouts (${signedCredits(factors[0].ev)} credits per hand).`;
+      return { title, detail: detail.join(" "), summary };
     }
 
     function dealNewHand(firstCrossHand = null, playDealSound = false) {
@@ -6641,7 +6805,6 @@
     }
 
     function clearPairReview() {
-      el.pairReview.hidden = true;
       el.pairReview.replaceChildren();
     }
 
@@ -6695,10 +6858,11 @@
       el.verdictBox.className = score === 2 ? "verdict correct" : score === 0 ? "verdict mistake" : "verdict checker";
       el.verdictBox.innerHTML = `<div class="verdict-title"><span>Pair result</span><span>${score}/2 correct</span></div>` +
         `<div class="verdict-detail">A ${result(a)} · B ${result(b)}</div>` +
-        `<div class="pair-verdict-actions"><button type="button" class="hint-summary" data-review="pairReview" aria-controls="pairReview">Review pair EVs</button>` +
+        `<div class="pair-verdict-actions"><button type="button" class="hint-summary" data-review="pairReview" aria-haspopup="dialog" aria-controls="pairReview">Review pair EVs</button>` +
         SHOW_HOLD_EVS_BUTTON + `</div>`;
-      el.pairReview.innerHTML = `<div class="ev-heading"><h2 tabindex="-1">Pair comparison</h2>` +
-        `<button type="button" class="btn-sm" data-return-review>Back to hand</button></div><p class="pair-hint">${explanation}</p>` +
+      el.pairReview.innerHTML = `<div class="ev-heading review-heading"><h2 id="pairReviewTitle" tabindex="-1" autofocus>Pair comparison</h2>` +
+        `<button type="button" class="btn-sm" data-return-review>Back to hand</button></div><div class="review-body">` +
+        `<p class="pair-hint">${explanation}</p>` +
         `<p class="pair-hint"><strong>Remember</strong> ${rule}</p>` +
         `<p>Expected payout in credits per six-coin hand</p>` +
         `<table><thead><tr><th scope="col">Hold</th><th scope="col">A · ${swapA}</th><th scope="col">B · ${swapB}</th></tr></thead><tbody>` +
@@ -6707,8 +6871,7 @@
         `<tr><th scope="row">Winning edge</th><td>+${edgeA.decimal}<small>${edgeA.fraction} exact</small></td><td>+${edgeB.decimal}<small>${edgeB.fraction} exact</small></td></tr>` +
         `<tr><th scope="row">Your hold</th><td>${yoursA}</td><td>${yoursB}</td></tr>` +
         `<tr><th scope="row">Your EV loss</th><td>${cost(a)}</td><td>${cost(b)}</td></tr></tbody></table>` +
-        renderPairShift(holdA, holdB, a.bestRow, aOnB, bOnA, b.bestRow);
-      el.pairReview.hidden = false;
+        renderPairShift(holdA, holdB, a.bestRow, aOnB, bOnA, b.bestRow) + `</div>`;
     }
 
     function renderPairShift(holdA, holdB, aBefore, aAfter, bBefore, bAfter) {
@@ -6825,15 +6988,16 @@
       const crossLines = crossVerdictLines(bestHoldTxt, results);
       const explanation = crossLines ? null : holdExplanationForResult(currentHand, results, tiedRows.length, userRow);
       const memoryHint = renderMemoryHint(explanation);
+      const bestHold = `<div class="verdict-detail best-hold">Best: ${bestHoldTxt}</div>`;
+      const evComparison = evComparisonDetail(bestEv, userRow.ev);
+      const inlineReview = explanation ? `<div class="inline-review">${memoryHint}` +
+        `<p><strong>Why</strong> ${explanation.summary || explanation.rule}</p></div>` : "";
 
       if (correct) {
-        const holdSummary = tiedRows.length > 1 ? "Best holds: " + bestHoldTxt : memoryHint ? "" : userHoldTxt;
         el.verdictBox.className = "verdict correct";
         el.verdictBox.innerHTML =
           gradedVerdictHeading("Correct", { hasHint: Boolean(explanation) }) +
-          bestEvDetail(bestEv) +
-          memoryHint +
-          (holdSummary ? `<div class="verdict-detail">${holdSummary}</div>` : "") +
+          bestHold + evComparison + inlineReview +
           (crossLines || drillLine);
         renderCards(tiedUnionMask);
       } else {
@@ -6842,9 +7006,7 @@
         el.verdictBox.className = close ? "verdict close" : "verdict mistake";
         el.verdictBox.innerHTML =
           gradedVerdictHeading(title, { detail: `-${evPerWageredCoin(cost).toFixed(4)}/coin`, hasHint: Boolean(explanation) }) +
-          `<div class="verdict-detail">Best: ${bestHoldTxt}</div>` +
-          bestEvDetail(bestEv) +
-          memoryHint +
+          bestHold + evComparison + inlineReview +
           costDetail(cost) +
           `<div class="verdict-detail">Yours: ${userHoldTxt} (${evPerWageredCoin(userRow.ev).toFixed(4)}/coin)</div>` +
           (crossLines || drillLine);
@@ -6856,20 +7018,56 @@
     // =========================================================================
     // 9. EVENT LISTENERS
     // =========================================================================
-    const MIN_HAND_ACTION_GAP_MS = 250;
-    let lastHandActionAt = -Infinity;
+    const REVIEW_TAP_GUARD_MS = 250;
+    let lastGradedAction = null;
 
     function activateHandAction() {
       if (el.checkBtn.disabled) return;
       const now = performance.now();
-      if (now - lastHandActionAt < MIN_HAND_ACTION_GAP_MS) return;
-      lastHandActionAt = now;
+      // Protect the just-graded result from a repeat tap. A new Draw is ready immediately.
+      if (checked && lastGradedAction?.hand === currentHand && now < lastGradedAction.until) return;
+      const grading = !checked;
       handleCheckOrNext();
+      if (grading && checked) lastGradedAction = { hand: currentHand, until: now + REVIEW_TAP_GUARD_MS };
     }
 
-    el.checkBtn.addEventListener("click", activateHandAction);
+    let handActionTouch = null;
+    let suppressHandActionClick = false;
+    el.checkBtn.addEventListener("pointerdown", event => {
+      if (!event.isPrimary || event.button !== 0) return;
+      suppressHandActionClick = false;
+      if (event.pointerType === "touch" && !el.checkBtn.disabled) {
+        handActionTouch = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false,
+                            hand: currentHand, checked };
+      }
+    });
+    el.checkBtn.addEventListener("pointermove", event => {
+      if (handActionTouch?.id === event.pointerId && crossedTapSlop(handActionTouch, event)) {
+        handActionTouch.moved = true;
+      }
+    });
+    for (const type of ["pointerup", "pointercancel"]) {
+      el.checkBtn.addEventListener(type, event => {
+        if (handActionTouch?.id !== event.pointerId) return;
+        const start = handActionTouch;
+        handActionTouch = null;
+        suppressHandActionClick = true;
+        if (type === "pointerup" && !start.moved && !crossedTapSlop(start, event) &&
+            currentHand === start.hand && checked === start.checked &&
+            el.checkBtn.contains(document.elementFromPoint(event.clientX, event.clientY))) {
+          activateHandAction();
+        }
+      });
+    }
+    el.checkBtn.addEventListener("click", event => {
+      if (event.detail !== 0 && suppressHandActionClick) {
+        suppressHandActionClick = false;
+        return;
+      }
+      activateHandAction();
+    });
+    const reviewPanels = [el.holdExplanation, el.pairReview];
     let reviewReturnFocus = null;
-    let reviewReturnScroll = 0;
     el.verdictBox.addEventListener("click", event => {
       const showEvs = event.target.closest("[data-show-hold-evs]");
       if (showEvs) {
@@ -6878,26 +7076,34 @@
       }
       const opener = event.target.closest("[data-review]");
       const panel = opener && document.getElementById(opener.dataset.review);
-      if (!panel || panel.hidden) return;
+      if (!reviewPanels.includes(panel) || panel.open) return;
+      endCardDrag();
       reviewReturnFocus = opener;
-      reviewReturnScroll = window.scrollY;
+      opener.focus({ preventScroll: true });
+      panel.showModal();
+      document.body.classList.add("review-open");
+      panel.scrollTop = 0;
       panel.querySelector("h2").focus({ preventScroll: true });
-      panel.scrollIntoView({ block: "start" });
       syncAndroidBackHandler();
     });
-    function returnToHandReview() {
-      if (!reviewReturnFocus?.isConnected) return false;
+    function returnToHandReview(restoreFocus = true) {
+      const panel = reviewPanels.find(review => review.open);
+      if (!panel) return false;
       const opener = reviewReturnFocus;
       reviewReturnFocus = null;
-      window.scrollTo({ top: reviewReturnScroll });
-      opener.focus({ preventScroll: true });
+      panel.close();
+      document.body.classList.remove("review-open");
+      if (restoreFocus && opener?.isConnected) opener.focus({ preventScroll: true });
       syncAndroidBackHandler();
       return true;
     }
-    for (const panel of [el.holdExplanation, el.pairReview]) {
+    for (const panel of reviewPanels) {
       panel.addEventListener("click", event => {
-        if (!event.target.closest("[data-return-review]")) return;
-        if (!returnToHandReview()) el.checkBtn.focus();
+        if (event.target.closest("[data-return-review]")) returnToHandReview();
+      });
+      panel.addEventListener("cancel", event => {
+        event.preventDefault();
+        returnToHandReview();
       });
     }
     let evReturnFocus = null;
@@ -7129,7 +7335,7 @@
 
     function syncAndroidBackHandler() {
       window.VpTrainerDevice?.setOverlayBackEnabled?.(
-        el.settingsPanel.classList.contains("open") || paysPanelVisible() || Boolean(reviewReturnFocus?.isConnected));
+        el.settingsPanel.classList.contains("open") || paysPanelVisible() || reviewPanels.some(panel => panel.open));
     }
 
     function dismissTrainerOverlay() {
@@ -7312,7 +7518,11 @@
         if (!e.repeat && e.key.toLowerCase() === "e") toggleEvPanel();
         return;
       }
-      if (e.target.closest?.("#holdExplanation, #pairReview")) return;
+      const review = reviewPanels.find(panel => panel.open);
+      if (review) {
+        if (e.key === "Tab") wrapOverlayFocus(e, review);
+        return;
+      }
       if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
       const quizNoHand = appState.mode === "quiz" && quizView !== "run";
       if (quizNoHand) return;
