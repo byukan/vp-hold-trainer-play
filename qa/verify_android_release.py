@@ -21,6 +21,7 @@ def main() -> None:
     parser.add_argument("--edge-results", type=Path, required=True)
     parser.add_argument("--web-pinch-results", type=Path, required=True)
     parser.add_argument("--native-pinch-results", type=Path, required=True)
+    parser.add_argument("--native-review-results", type=Path, required=True)
     args = parser.parse_args()
 
     html = args.tested_html.read_bytes()
@@ -44,6 +45,21 @@ def main() -> None:
     }
     require(layout_checks <= {check["name"] for check in browser},
             "The browser results must include compact, standard and tall inline-review checks.")
+    feedback_checks = {
+        f"{engine} {case}"
+        for engine in ("chromium", "webkit")
+        for case in (
+            "320×488 Ordinary Quiz inline Why and review",
+            "320×488 Cross Trainer inline Why and review",
+            "653×280 Landscape inline Why and EV visible",
+            "320×488 Large wager inline Why and EV above cards",
+            "320×488 paired entry, anti-peek, chart and review",
+            "320×488 Checker deck and hint",
+            "320×488 Populated Replay, chart, retests and isolated progress",
+        )
+    }
+    require(feedback_checks <= {check["name"] for check in browser},
+            "The browser results must cover visible feedback in compact quizzes, landscape, Checker and Replay.")
     edge_checks = {f"{engine} 390×844 Edge taps on Hold and Draw" for engine in ("chromium", "webkit")}
     require(edge_checks <= {check["name"] for check in browser},
             "The browser results must include the card edge, HELD label, and Draw edge checks in both engines.")
@@ -88,6 +104,10 @@ def main() -> None:
     native_pinch = json.loads(args.native_pinch_results.read_text())
     require(apk_sha == native_pinch.get("apkAfterSha256") and native_pinch.get("noZoomOnNativePinch") is True,
             "The exact signed APK must pass the Android pinch and spread checks.")
+    native_review = json.loads(args.native_review_results.read_text())
+    require(apk_sha == native_review.get("apkAfterSha256") and all(native_review.get(key) is True for key in (
+        "whyOpenedOnFirstTap", "sameLayoutThroughGradeAndBack", "quizStateUnaffectedByReview",
+    )), "The signed APK must show the compact quiz explanation and preserve the hand through Android Back.")
     print("Android release gate passed for the exact signed APK.")
 
 

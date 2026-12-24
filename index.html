@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.7" />
+  <meta name="vp-trainer-version" content="1.8.8" />
   <script>
     if (window.VpTrainerDevice) {
       document.querySelector('meta[name="viewport"]').content += ', user-scalable=no';
@@ -826,6 +826,7 @@
       gap: 8px;
     }
     .checker-actions button { flex: 1; min-width: 0; min-height: 44px; }
+    .checker-actions button[hidden] { display: none; }
 
     /* Custom Paytable Editor inside Settings */
     .custom-pt-box {
@@ -1656,6 +1657,10 @@
       gap: 0 12px;
       font-variant-numeric: tabular-nums;
     }
+    .ev-comparison .verdict-detail { min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+    @media (max-width: 359px) and (max-height: 570px) and (orientation: portrait) {
+      .verdict .best-ev-ten[data-wide-amount] { display: none; }
+    }
     .inline-review {
       flex: none;
       padding: 7px 9px;
@@ -2075,7 +2080,7 @@
     .pair-factors small { font-size: 11px; line-height: 1.4; }
     .pair-hint { color: #f9e4b8; font-size: 12px; line-height: 1.3; }
     .deal-draw.pair-action { font-size: clamp(15px, 4vw, 20px); letter-spacing: .07em; }
-    body.checker-mode .app { --verdict-height: 76px; }
+    body.checker-mode .app { --verdict-height: 112px; }
     body.checker-mode .table-area { padding-top: 6px; }
     .checker-grid { background: #0b203b; }
     .picker-card {
@@ -2204,12 +2209,15 @@
       body.hand-in-play:not(.system-large-text) .controls { margin-top: calc(-1 * var(--app-gap)); }
       body.hand-in-play:not(.system-large-text) .deal-draw { border-radius: 4px 4px 12px 12px; }
     }
-    @media (max-width: 600px) and (min-height: 721px) and (orientation: portrait) {
+    @media (max-width: 600px) and (min-height: 821px) and (orientation: portrait) {
       body.hand-in-play:not(.system-large-text) .machine-pays {
         height: clamp(120px, 19svh, 196px);
       }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .machine-pays {
+        height: clamp(96px, calc(100svh - 737px), 112px);
+      }
     }
-    @media (max-width: 600px) and (max-height: 640px) and (orientation: portrait) {
+    @media (max-width: 600px) and (max-height: 820px) and (orientation: portrait) {
       body.hand-in-play:not(.system-large-text) #modePanel {
         grid-template-columns: minmax(0, 1fr) minmax(0, 1.58fr);
         grid-template-areas: "pays wager" "verdict verdict" "cards cards";
@@ -2267,6 +2275,24 @@
         font-size: clamp(11px, 3.2vw, 13px);
         line-height: 13px;
       }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .quiz-progress-bar {
+        height: 42px;
+        padding-block: 0;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .verdict {
+        padding-block: 3px;
+        gap: 1px;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .verdict :is(
+        .best-ev-ten, .inline-review .memory-hint, .review-extra, .graded-verdict-heading .verdict-title > span + span
+      ) { display: none; }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .verdict :is(
+        .best-hold, .ev-comparison .verdict-detail
+      ) { font-size: 11px; line-height: 1.2; }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .inline-review {
+        padding-block: 2px;
+        line-height: 1.2;
+      }
     }
     @media (min-width: 720px) {
       .app { max-width: 640px; }
@@ -2283,8 +2309,9 @@
         --header-height: 46px;
         --mode-tabs-height: 34px;
         --draw-height: 44px;
-        --verdict-height: clamp(76px, 26svh, 110px);
-        --cross-verdict-height: var(--verdict-height);
+        --landscape-pays-height: 44px;
+        height: max(100svh, 280px);
+        min-height: 0;
         max-width: 820px;
         padding-bottom: max(6px, env(safe-area-inset-bottom, 0px));
       }
@@ -2297,30 +2324,70 @@
       }
       body.hand-in-play:not(.system-large-text) #modePanel {
         display: grid;
+        flex: 1 1 0;
+        min-height: 0;
         grid-template-columns: minmax(252px, 2fr) minmax(0, 3fr);
         grid-template-areas: "pays cards" "verdict cards" "verdict wager";
         grid-template-rows: auto minmax(0, 1fr) auto;
         gap: 5px 9px;
       }
       body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) {
-        grid-template-areas: "progress progress" "pays cards" "verdict cards" "verdict wager";
-        grid-template-rows: auto auto minmax(0, 1fr) auto;
+        grid-template-areas: "progress pays" "verdict cards" "verdict wager";
       }
-      body.hand-in-play:not(.system-large-text) .quiz-progress-bar { grid-area: progress; height: 36px; }
-      body.hand-in-play:not(.system-large-text) #quizBackBtn { height: 30px; min-height: 30px; }
+      body.hand-in-play:not(.system-large-text) .quiz-progress-bar {
+        grid-area: progress;
+        min-height: var(--landscape-pays-height);
+        height: var(--landscape-pays-height);
+        padding: 0 5px;
+        gap: 4px;
+      }
+      body.hand-in-play:not(.system-large-text) #quizBackBtn { height: 28px; min-height: 28px; font-size: 10px; }
+      body.hand-in-play:not(.system-large-text) #quizRunTitle {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      body.hand-in-play:not(.system-large-text) .quiz-progress-meta { font-size: 10px; }
       body.hand-in-play:not(.system-large-text) .machine-paytable { grid-area: pays; }
-      body.hand-in-play:not(.system-large-text) .machine-paytable-toggle { padding-block: 0; }
-      body.hand-in-play:not(.system-large-text) .machine-pays {
-        height: clamp(86px, 24svh, 102px);
-        padding-top: 18px;
+      body.hand-in-play:not(.system-large-text) .machine-pays { display: none; }
+      body.hand-in-play:not(.system-large-text) .machine-paytable-toggle {
+        position: relative;
+        width: 100%;
+        min-height: var(--landscape-pays-height);
+        align-items: center;
+        background: #0d2765;
+        border-color: #7192d5a8;
       }
-      body.hand-in-play:not(.system-large-text) .mp-row {
-        grid-template-columns: minmax(0, 1fr) 34px;
-        font-size: clamp(9px, 1.5vw, 10px);
+      body.hand-in-play:not(.system-large-text) .machine-paytable-label { border: 0; background: transparent; }
+      body.hand-in-play:not(.system-large-text) .verdict {
+        grid-area: verdict;
+        height: auto;
+        min-height: 0;
+        max-height: none;
+        padding: 4px 8px;
+        gap: 2px;
       }
-      body.hand-in-play:not(.system-large-text) .mp-hand { padding-inline: 2px; }
-      body.hand-in-play:not(.system-large-text) .mp-pay { font-size: 9px; padding-inline: 1px; }
-      body.hand-in-play:not(.system-large-text) .verdict { grid-area: verdict; }
+      body.hand-in-play:not(.system-large-text) .verdict :is(
+        .best-ev-ten, .inline-review .memory-hint, .review-extra, .graded-verdict-heading .verdict-title > span + span
+      ) { display: none; }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-heading { gap: 5px; align-items: center; }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title { font-size: 11.5px; }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-actions { gap: 4px; }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-actions :is(.why-hold, .show-hold-evs) {
+        min-height: 28px;
+        padding-inline: 5px;
+        font-size: 11px;
+      }
+      body.hand-in-play:not(.system-large-text) .ev-comparison { gap: 0 6px; }
+      body.hand-in-play:not(.system-large-text) .verdict :is(.best-hold, .ev-comparison .verdict-detail) {
+        font-size: 11px;
+        line-height: 1.2;
+      }
+      body.hand-in-play:not(.system-large-text) .inline-review {
+        padding: 3px 6px;
+        font-size: 11px;
+        line-height: 1.2;
+      }
       body.hand-in-play:not(.system-large-text) .table-area {
         grid-area: cards;
         align-self: center;
@@ -2331,73 +2398,47 @@
         margin-inline: auto;
       }
       body.hand-in-play:not(.system-large-text) .card-face { max-height: none; }
+      body.hand-in-play:not(.system-large-text) .best-tag { bottom: -7px; }
       body.hand-in-play:not(.system-large-text) .machine-readout { grid-area: wager; }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .table-area {
+        padding-block: 30px 14px;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .cards-grid {
+        width: min(100%, 80svh);
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .dealt-winner {
+        font-size: 12px;
+        line-height: 13px;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .hold-badge { top: -16px; }
     }
     @media (min-width: 460px) and (max-height: 300px) and (orientation: landscape) {
       body.hand-in-play:not(.system-large-text) .app {
         --app-gap: 3px;
-        --header-height: 44px;
-        --mode-tabs-height: 30px;
-        --verdict-height: 92px;
+        --header-height: 42px;
+        --mode-tabs-height: 28px;
+        --landscape-pays-height: 28px;
       }
-      body.hand-in-play:not(.system-large-text) #modePanel { row-gap: 3px; }
+      body.hand-in-play:not(.system-large-text) #modePanel { row-gap: 2px; }
+      body.hand-in-play:not(.system-large-text) .verdict { gap: 1px; }
+      body.hand-in-play:not(.system-large-text) .inline-review { padding-block: 2px; }
       body.hand-in-play:not(.system-large-text) .table-area { padding-block: 34px 6px; }
       body.hand-in-play:not(.system-large-text) .cards-grid { width: min(100%, 100svh); }
       body.hand-in-play:not(.system-large-text) .hold-badge { top: -16px; }
-      body.hand-in-play:not(.system-large-text) .best-tag { bottom: -7px; }
-    }
-    @media (min-width: 460px) and (max-width: 680px) and (max-height: 500px) and (orientation: landscape) {
-      body.hand-in-play:not(.system-large-text) .graded-verdict-heading {
-        grid-template-areas: "title loss" "actions actions";
-        gap: 1px 8px;
-      }
-      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title { display: contents; }
-      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title > span:first-child {
-        grid-area: title;
-        align-self: center;
-        font-size: 12px;
-      }
-      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title > span + span {
-        grid-area: loss;
-        justify-self: end;
-        white-space: nowrap;
-        font-size: 11px;
-      }
-      body.hand-in-play:not(.system-large-text) .graded-verdict-actions { grid-area: actions; }
+      body.hand-in-play:not(.system-large-text) .best-tag { bottom: -5px; }
     }
     @media (min-width: 460px) and (max-width: 519px) and (max-height: 500px) and (orientation: landscape) {
+      body.hand-in-play:not(.system-large-text) .app { --landscape-pays-height: min(36px, 12svh); }
       body.hand-in-play:not(.system-large-text) #modePanel {
         grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
       }
-      body.hand-in-play:not(.system-large-text) .verdict { padding-inline: 8px; }
       body.hand-in-play:not(.system-large-text) .graded-verdict-heading {
-        grid-template-columns: max-content minmax(0, 1fr);
-        column-gap: 5px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 5px;
       }
-      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title > span:first-child {
-        font-size: 11px;
-        letter-spacing: .02em;
-      }
-      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title > span + span {
-        font-size: 10px;
-        letter-spacing: 0;
-      }
-    }
-    @media (min-width: 460px) and (max-width: 519px) and (max-height: 500px) and (orientation: landscape),
-           (min-width: 460px) and (max-height: 300px) and (orientation: landscape) {
-      body.hand-in-play:not(.system-large-text) .machine-pays { display: none; }
-      body.hand-in-play:not(.system-large-text) .machine-paytable-toggle {
-        position: relative;
-        width: 100%;
-        min-height: 44px;
-        align-items: center;
-        background: #0d2765;
-        border-color: #7192d5a8;
-      }
-      body.hand-in-play:not(.system-large-text) .machine-paytable-label {
-        border: 0;
-        background: transparent;
-      }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title { font-size: 11px; letter-spacing: 0; }
+      body.hand-in-play:not(.system-large-text) .ev-comparison { display: block; }
     }
     body.system-large-text .header {
       height: auto;
@@ -2700,6 +2741,7 @@
         <div class="checker-actions">
           <button type="button" class="btn btn-secondary" id="checkerClearBtn">Clear</button>
           <button type="button" class="btn btn-secondary" id="checkerEvsBtn" aria-expanded="false" aria-controls="evPanelBody">Pays / EVs</button>
+          <button type="button" class="btn btn-secondary" id="checkerWhyBtn" data-review="holdExplanation" aria-haspopup="dialog" aria-controls="holdExplanation" hidden>Explain hold</button>
         </div>
       </div>
     </main>
@@ -2717,6 +2759,7 @@
       <div class="review-body">
         <p id="holdExplanationDetail"></p>
         <p><strong>Remember</strong> <span id="holdExplanationRule"></span></p>
+        <p id="holdExplanationPayout" hidden></p>
       </div>
     </dialog>
     <dialog class="hand-review pair-review" id="pairReview" aria-labelledby="pairReviewTitle"></dialog>
@@ -4277,6 +4320,7 @@
       checkerGrid: document.getElementById("checkerGrid"),
       checkerClearBtn: document.getElementById("checkerClearBtn"),
       checkerEvsBtn: document.getElementById("checkerEvsBtn"),
+      checkerWhyBtn: document.getElementById("checkerWhyBtn"),
       customPtBox: document.getElementById("customPtBox"),
       copyPresetBtn: document.getElementById("copyPresetBtn"),
       applyCustomPtBtn: document.getElementById("applyCustomPtBtn"),
@@ -4296,6 +4340,7 @@
       holdExplanation: document.getElementById("holdExplanation"),
       holdExplanationDetail: document.getElementById("holdExplanationDetail"),
       holdExplanationRule: document.getElementById("holdExplanationRule"),
+      holdExplanationPayout: document.getElementById("holdExplanationPayout"),
       ptInputs: {
         rf: document.getElementById("pt_rf"),
         sf: document.getElementById("pt_sf"),
@@ -4708,13 +4753,15 @@
       const formatted = evCurrency.format(amount);
       return amount >= 100 ? formatted.replace(/\.00$/, "") : formatted;
     }
-    function bestEvText(payoutCredits) {
+    function bestEvMarkup(payoutCredits) {
       const dollars = payoutCredits * appState.denom;
-      return `Best EV ${evCurrency.format(dollars)} / hand (${evCurrency.format(dollars * 10)} / 10 plays)`;
+      const tenPlays = evCurrency.format(dollars * 10);
+      const wide = tenPlays.length >= 10 ? " data-wide-amount" : "";
+      return `Best EV ${evCurrency.format(dollars)} / hand<span class="best-ev-ten"${wide}> (${tenPlays} / 10 plays)</span>`;
     }
     function bestEvDetail(bestEv) {
       const payoutCredits = evPayoutCredits(bestEv);
-      return `<div class="verdict-detail" data-best-payout="${payoutCredits}">${bestEvText(payoutCredits)}</div>`;
+      return `<div class="verdict-detail" data-best-payout="${payoutCredits}">${bestEvMarkup(payoutCredits)}</div>`;
     }
     function yourEvText(payoutCredits) {
       return `Your EV ${evCurrency.format(payoutCredits * appState.denom)} / hand`;
@@ -4741,7 +4788,7 @@
       return `${evPerWageredCoin(ev).toFixed(4)}/coin · ${credits.toFixed(3)} credits · ${money}`;
     }
     function costDetail(cost) {
-      return `<div class="verdict-detail" data-cost="${cost}">Cost ${evText(cost, true)}</div>`;
+      return `<div class="verdict-detail review-extra" data-cost="${cost}">Cost ${evText(cost, true)}</div>`;
     }
 
     // =========================================================================
@@ -4947,7 +4994,11 @@
         handleCheckOrNext();
       } else {
         const bestEvLine = el.verdictBox.querySelector("[data-best-payout]");
-        if (bestEvLine) bestEvLine.textContent = bestEvText(Number(bestEvLine.dataset.bestPayout));
+        if (bestEvLine) {
+          const formatted = bestEvMarkup(Number(bestEvLine.dataset.bestPayout));
+          bestEvLine.innerHTML = formatted;
+          el.holdExplanationPayout.innerHTML = formatted;
+        }
         const yourEvLine = el.verdictBox.querySelector("[data-your-payout]");
         if (yourEvLine) yourEvLine.textContent = yourEvText(Number(yourEvLine.dataset.yourPayout));
         const costLine = el.verdictBox.querySelector("[data-cost]");
@@ -5228,7 +5279,9 @@
     }
 
     function evaluateCheckerHand() {
-      if (!evUnlocked()) {
+      const ready = evUnlocked();
+      el.checkerWhyBtn.hidden = !ready;
+      if (!ready) {
         renderMemoryHint(null);
         currentEval = null;
         renderCards(0);
@@ -5243,16 +5296,15 @@
       const { results, bestEv } = currentEval;
       const tiedRows = results.filter(r => bestEv - r.ev <= EPS);
       const bestHoldTxt = tiedRows.map(r => handLabel(maskToCards(checkerHand, r.mask))).join(" / ");
-      const tieNote = tiedRows.length > 1 ? `<div class="verdict-detail">${tiedRows.length} tied holds</div>` : "";
       const explanation = holdExplanationForResult(checkerHand, results, tiedRows.length);
-      const memoryHint = renderMemoryHint(explanation);
+      renderMemoryHint(explanation, bestEv);
 
       renderCards(tiedRows.reduce((m, r) => m | r.mask, 0));
       el.verdictBox.className = "verdict checker";
       el.verdictBox.innerHTML =
         gradedVerdictHeading(`Best: ${bestHoldTxt}`, { hasHint: Boolean(explanation), includeEvs: false }) +
         bestEvDetail(bestEv) +
-        memoryHint + tieNote;
+        inlineWhy(explanation?.summary);
       el.verdictBox.scrollTop = 0;
       syncEvPanel();
     }
@@ -5656,7 +5708,7 @@
       }
       return null;
     }
-    function crossVerdictLines(bestHoldTxt, results) {
+    function crossExplanation(bestHoldTxt, results) {
       if (!crossActive || crossKnownBestMask === null) return null;
       const knownTxt = handLabel(maskToCards(currentHand, crossKnownBestMask));
       const reference = results.find(row => row.mask === crossKnownBestMask);
@@ -5666,9 +5718,13 @@
       const largest = newEdge.map((part, i) => ({ name: part.name, ev: part.ev - oldEdge[i].ev }))
         .sort((a, b) => Math.abs(b.ev) - Math.abs(a.ev))[0];
       const spread = parts => signedCredits(parts.reduce((sum, part) => sum + part.ev, 0));
-      return `<div class="verdict-detail">${PAYTABLE_MAP[crossKnownId].shortLabel} ${knownTxt} · ${PAYTABLE_MAP[crossTargetId].shortLabel} ${bestHoldTxt}</div>` +
-        `<div class="hint-line memory-hint"><strong>Target-hold edge ${spread(oldEdge)} → ${spread(newEdge)} cr/hand</strong>` +
-        `Largest EV swing · ${largest.name} ${signedCredits(largest.ev)} cr/hand</div>`;
+      return {
+        title: "Paytable comparison",
+        summary: `Target-hold edge shifts with ${largest.name} payouts.`,
+        detail: `${PAYTABLE_MAP[crossKnownId].shortLabel} favors ${knownTxt}. ${PAYTABLE_MAP[crossTargetId].shortLabel} favors ${bestHoldTxt}. ` +
+          `Target-hold edge ${spread(oldEdge)} → ${spread(newEdge)} credits per hand. ` +
+          `Largest EV swing is ${largest.name}, ${signedCredits(largest.ev)} credits per hand.`
+      };
     }
 
     function startQuizPack(pack) {
@@ -6363,12 +6419,18 @@
         detail, rule, comparisonMask: matchup.other.mask };
     }
 
-    function renderMemoryHint(hint) {
+    function renderMemoryHint(hint, bestEv = null) {
+      el.holdExplanationPayout.hidden = bestEv === null;
       if (!hint) return "";
+      if (bestEv !== null) el.holdExplanationPayout.innerHTML = bestEvMarkup(evPayoutCredits(bestEv));
       el.holdExplanationDetail.textContent = `${hint.title}. ${hint.detail}`;
       el.holdExplanationRule.textContent = hint.rule ?? "";
       el.holdExplanationRule.parentElement.hidden = !hint.rule;
       return hint.rule ? `<div class="memory-hint">${hint.title}</div>` : "";
+    }
+
+    function inlineWhy(reason, heading = "") {
+      return reason ? `<div class="inline-review">${heading}<p><strong>Why</strong> ${reason}</p></div>` : "";
     }
 
     function hintCards(cards) {
@@ -6651,9 +6713,14 @@
       const label = row => maskToCards(hand, row.mask).map(plainCardLabel).join(" ") || "Discard all";
       const hint = memoryHintForHand(hand, results, tiedCount);
       if (hint) {
-        if (!missed || attempt.mask === hint.comparisonMask) return hint;
-        const loss = evPayoutCredits(top.ev - attempt.ev).toFixed(6);
-        return { ...hint, detail: `${hint.detail} Your choice (${label(attempt)}) gives up ${loss} credits per hand.` };
+        const comparison = missed ? attempt : results.find(row => row.mask === hint.comparisonMask);
+        const gain = payoutChanges(comparison, top, machinePayVector())
+          .reduce((largest, part) => part.ev > largest.ev ? part : largest);
+        const summary = hint.summary || `The biggest gain is from ${gain.name} payouts.`;
+        const detail = missed && attempt.mask !== hint.comparisonMask
+          ? `${hint.detail} Your choice (${label(attempt)}) gives up ${evPayoutCredits(top.ev - attempt.ev).toFixed(6)} credits per hand.`
+          : hint.detail;
+        return { ...hint, summary, detail };
       }
 
       const best = !missed && attempt ? attempt : top;
@@ -6667,8 +6734,8 @@
       for (const factor of [factors[0], factors.at(-1)]) {
         if (Math.abs(factor.ev) > EPS) detail.push(describePayoutSwing(factor, best, other));
       }
-      const summary = tied ? `${tiedCount} holds have the same expected payout.` :
-        `The largest gain comes from ${factors[0].name.toLowerCase()} payouts (${signedCredits(factors[0].ev)} credits per hand).`;
+      const summary = tied ? `${tiedCount} holds have the same EV.` :
+        `The biggest gain is from ${factors[0].name} payouts.`;
       return { title, detail: detail.join(" "), summary };
     }
 
@@ -6887,7 +6954,7 @@
       el.verdictBox.innerHTML = `<div class="verdict-title"><span>Pair result</span><span>${score}/2 correct</span></div>` +
         `<div class="verdict-detail">A ${result(a)} · B ${result(b)}</div>` +
         `<div class="pair-verdict-actions"><button type="button" class="hint-summary" data-review="pairReview" aria-haspopup="dialog" aria-controls="pairReview">Review pair EVs</button>` +
-        SHOW_HOLD_EVS_BUTTON + `</div>`;
+        SHOW_HOLD_EVS_BUTTON + `</div>` + inlineWhy(rule);
       el.pairReview.innerHTML = `<div class="ev-heading review-heading"><h2 id="pairReviewTitle" tabindex="-1" autofocus>Pair comparison</h2>` +
         `<button type="button" class="btn-sm" data-return-review>Back to hand</button></div><div class="review-body">` +
         `<p class="pair-hint">${explanation}</p>` +
@@ -7013,20 +7080,18 @@
       const tiedUnionMask = tiedRows.reduce((m, r) => m | r.mask, 0);
       const bestHoldTxt = tiedRows.map(r => handLabel(maskToCards(currentHand, r.mask))).join(" / ") +
         (tiedRows.length > 1 ? ` (${tiedRows.length} tied)` : "");
-      const crossLines = crossVerdictLines(bestHoldTxt, results);
-      const explanation = crossLines ? null : holdExplanationForResult(currentHand, results, tiedRows.length, userRow);
-      const memoryHint = renderMemoryHint(explanation);
+      const explanation = crossExplanation(bestHoldTxt, results) ||
+        holdExplanationForResult(currentHand, results, tiedRows.length, userRow);
+      const memoryHint = renderMemoryHint(explanation, bestEv);
       const bestHold = `<div class="verdict-detail best-hold">Best: ${bestHoldTxt}</div>`;
       const evComparison = evComparisonDetail(bestEv, userRow.ev);
-      const inlineReview = explanation ? `<div class="inline-review">${memoryHint}` +
-        `<p><strong>Why</strong> ${explanation.summary || explanation.rule}</p></div>` : "";
+      const inlineReview = inlineWhy(explanation?.summary, memoryHint);
 
       if (correct) {
         el.verdictBox.className = "verdict correct";
         el.verdictBox.innerHTML =
           gradedVerdictHeading("Correct", { hasHint: Boolean(explanation) }) +
-          bestHold + evComparison + inlineReview +
-          (crossLines || drillLine);
+          bestHold + evComparison + inlineReview + drillLine;
         renderCards(tiedUnionMask);
       } else {
         const title = close ? "Close miss" : "Incorrect";
@@ -7034,10 +7099,9 @@
         el.verdictBox.className = close ? "verdict close" : "verdict mistake";
         el.verdictBox.innerHTML =
           gradedVerdictHeading(title, { detail: `-${evPerWageredCoin(cost).toFixed(4)}/coin`, hasHint: Boolean(explanation) }) +
-          bestHold + evComparison + inlineReview +
+          bestHold + evComparison + inlineReview + drillLine +
           costDetail(cost) +
-          `<div class="verdict-detail">Yours: ${userHoldTxt} (${evPerWageredCoin(userRow.ev).toFixed(4)}/coin)</div>` +
-          (crossLines || drillLine);
+          `<div class="verdict-detail review-extra">Yours: ${userHoldTxt} (${evPerWageredCoin(userRow.ev).toFixed(4)}/coin)</div>`;
         renderCards(tiedUnionMask, close ? 0 : wrongHold, close ? wrongHold : 0);
       }
       el.verdictBox.scrollTop = 0;
@@ -7104,6 +7168,10 @@
         return;
       }
       const opener = event.target.closest("[data-review]");
+      if (opener) openHandReview(opener);
+    });
+    el.checkerWhyBtn.addEventListener("click", () => openHandReview(el.checkerWhyBtn));
+    function openHandReview(opener) {
       const panel = opener && document.getElementById(opener.dataset.review);
       if (!reviewPanels.includes(panel) || panel.open) return;
       endCardDrag();
@@ -7114,7 +7182,7 @@
       panel.scrollTop = 0;
       panel.querySelector("h2").focus({ preventScroll: true });
       syncAndroidBackHandler();
-    });
+    }
     function returnToHandReview(restoreFocus = true) {
       const panel = reviewPanels.find(review => review.open);
       if (!panel) return false;

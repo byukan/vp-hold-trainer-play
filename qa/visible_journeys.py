@@ -322,6 +322,26 @@ def hand_position(page: Page) -> dict[str, object]:
     })""")
 
 
+def inline_feedback_above_cards(page: Page, *, allow_adjacent: bool = False) -> Locator:
+    verdict = page.locator("#verdictBox")
+    feedback = verdict.locator(".inline-review")
+    expect(feedback).to_have_count(1)
+    reason = feedback.locator("p")
+    expect(reason).to_contain_text(re.compile(r"^Why\s+\S"))
+    expect(feedback).to_be_in_viewport(ratio=1)
+    assert reason.evaluate("node => node.scrollHeight <= node.clientHeight + 1 && node.scrollWidth <= node.clientWidth + 1"), (
+        "Inline Why text is clipped inside its panel"
+    )
+    assert verdict.evaluate("node => node.scrollTop") == 0, "Reading inline Why required scrolling the verdict"
+    note = feedback.bounding_box()
+    cards = page.locator("#cardsGrid").bounding_box()
+    assert note and cards
+    assert note["y"] + note["height"] <= cards["y"] or (
+        allow_adjacent and note["x"] + note["width"] <= cards["x"]
+    ), "Inline Why overlaps the cards"
+    return feedback
+
+
 def open_review(page: Page, opener: Locator, title: str) -> tuple[Locator, dict[str, object]]:
     panel = page.get_by_role("dialog", name=title, exact=True)
     expect(panel).to_be_hidden()
@@ -341,23 +361,92 @@ def check_review_closed(page: Page, panel: Locator, opener: Locator, before: dic
     assert hand_position(page) == before, "Closing the review did not return to the same hand position"
 
 
+def ordinary_quiz_review(page: Page, evidence: Path) -> None:
+    quiz_entry(page, evidence, "Middle Holds", "DRAW")
+    position = hand_position(page)
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.locator("#verdictBox .verdict-title")).to_contain_text("Incorrect")
+    assert hand_position(page) == position, "Ordinary quiz grading moved the hand or page"
+    expect(inline_feedback_above_cards(page)).to_contain_text(re.compile(r"high pair", re.IGNORECASE))
+    page.screenshot(path=evidence / "ordinary-quiz-inline-review.png")
+
+    why = page.get_by_role("button", name="Why?", exact=True)
+    panel, before = open_review(page, why, "Why this hold wins")
+    expect(panel).to_contain_text("0.943536")
+    viewport_tap(page, panel.get_by_role("button", name="Back to hand", exact=True), minimum_height=44)
+    check_review_closed(page, panel, why, before)
+
+
+def cross_trainer_review(page: Page, evidence: Path) -> None:
+    viewport_tap(page, page.get_by_role("tab", name="Quiz", exact=True))
+    page.locator("#crossKnownSelect").select_option("job_9_5")
+    page.locator("#crossTargetSelect").select_option("stp_jacks")
+    page.get_by_role("button", name="Start Cross Trainer", exact=True).tap()
+    position = hand_position(page)
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    assert hand_position(page) == position, "Cross Trainer grading moved the hand or page"
+    expect(inline_feedback_above_cards(page)).to_contain_text(re.compile(r"target-hold edge", re.IGNORECASE))
+    page.screenshot(path=evidence / "cross-inline-review.png")
+
+    why = page.get_by_role("button", name="Why?", exact=True)
+    panel, before = open_review(page, why, "Why this hold wins")
+    expect(panel).to_contain_text("Target-hold edge")
+    expect(panel).to_contain_text("Largest EV swing")
+    page.screenshot(path=evidence / "cross-why-panel.png")
+    page.keyboard.press("Escape")
+    check_review_closed(page, panel, why, before)
+
+
+def inline_wager_review(page: Page, evidence: Path, denomination: float, your_ev: str, best_ev: str,
+                        *, allow_adjacent: bool = False) -> None:
+    restore_deal(page, ["Ad", "3s", "Kh", "2s", "Tc"], 1, denomination)
+    position = hand_position(page)
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_in_viewport(ratio=1)
+    assert hand_position(page) == position, "Grading moved the hand or page"
+    inline_feedback_above_cards(page, allow_adjacent=allow_adjacent)
+    comparison = page.locator("#verdictBox .ev-comparison")
+    for selector, label in (("[data-your-payout]", f"Your EV {your_ev}"),
+                            ("[data-best-payout]", f"Best EV {best_ev}")):
+        value = comparison.locator(selector)
+        expect(value).to_contain_text(label)
+        expect(value).to_be_in_viewport(ratio=1)
+        assert value.evaluate("node => node.scrollWidth <= node.clientWidth + 1"), "EV text is clipped"
+    page.screenshot(path=evidence / "inline-why-and-ev.png")
+
+
+def large_wager_inline_review(page: Page, evidence: Path) -> None:
+    inline_wager_review(page, evidence, 10000, "$24,243.83", "$24,297.65")
+
+
+def landscape_inline_review(page: Page, evidence: Path) -> None:
+    inline_wager_review(page, evidence, 1, "$2.42", "$2.43", allow_adjacent=True)
+
+
 def pair_gate(page: Page, evidence: Path) -> None:
     quiz_entry(page, evidence, "Single-Discard Flips", "LOCK HAND A")
     locked = page.get_by_role("button", name="LOCK HAND A", exact=True)
     viewport_tap(page, locked, minimum_height=44)
     expect(page.get_by_role("button", name="Show EVs", exact=True)).to_have_count(0)
     expect(page.get_by_role("button", name="Review pair EVs", exact=True)).to_have_count(0)
+    expect(page.locator("#verdictBox .inline-review")).to_have_count(0)
     open_pays_before_grade(page)
     page.wait_for_timeout(270)
     viewport_tap(page, page.get_by_role("button", name="HAND B", exact=True), minimum_height=44)
     expect(page.get_by_role("button", name="Show EVs", exact=True)).to_have_count(0)
+    expect(page.locator("#verdictBox .inline-review")).to_have_count(0)
     page.wait_for_timeout(270)
+    position = hand_position(page)
     viewport_tap(page, page.get_by_role("button", name="GRADE PAIR", exact=True), minimum_height=44)
+    assert hand_position(page) == position, "Grading the pair moved the hand or page"
+    rule = inline_feedback_above_cards(page).locator("p").inner_text().removeprefix("Why ")
+    page.screenshot(path=evidence / "pair-inline-review.png")
     review = page.get_by_role("button", name="Review pair EVs", exact=True)
     expect(review).to_be_in_viewport(ratio=1)
     chart = page.get_by_role("button", name=re.compile(r"^Show (?:Hand B )?EVs$"))
     check_chart(page, chart, evidence / "pair-chart.png")
     panel, before = open_review(page, review, "Pair comparison")
+    expect(panel).to_contain_text(rule)
     page.screenshot(path=evidence / "pair-review.png")
     exact_values = panel.locator(".pair-factors tbody td:last-child")
     expect(exact_values).to_have_count(2)
@@ -387,14 +476,10 @@ def pair_gate(page: Page, evidence: Path) -> None:
     check_review_closed(page, panel, review, before)
 
 
-def check_why(page: Page, evidence: Path, *, visible_before_scroll: bool) -> None:
+def check_why(page: Page, evidence: Path) -> None:
     why = page.get_by_role("button", name=re.compile(r"Why\?$"))
     page.screenshot(path=evidence / "before-why.png")
     expect(why).to_have_count(1)
-    if not visible_before_scroll:
-        # Checker pickers can sit below the result, in the page scroll. This just returns
-        # to the published verdict, then checks the visible button without inner scrolling.
-        page.get_by_text(re.compile(r"^Best:.*K")).scroll_into_view_if_needed()
     explanation, before = open_review(page, why, "Why this hold wins")
     expect(explanation.get_by_text(re.compile(r"\+0\.005382 cr/hand"))).to_be_visible()
     expect(explanation).to_contain_text(re.compile(r"wheel", re.IGNORECASE))
@@ -422,7 +507,7 @@ def trainer_hint(page: Page, evidence: Path, denomination: float) -> None:
     restore_deal(page, ["Ad", "3s", "Kh", "2s", "Tc"], 1, denomination)
     expect(page.get_by_role("button", name="Ace of diamonds held")).to_be_visible()
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
-    check_why(page, evidence, visible_before_scroll=True)
+    check_why(page, evidence)
 
 
 def royal_hint(page: Page, evidence: Path) -> None:
@@ -433,7 +518,8 @@ def royal_hint(page: Page, evidence: Path) -> None:
         viewport_tap(page, page.get_by_role("button", name=name, exact=True))
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
     expect(page.get_by_text("Correct", exact=True)).to_be_visible()
-    expect(page.get_by_text("Best EV $7.10 / hand ($70.95 / 10 plays)", exact=True)).to_be_visible()
+    expect(page.locator("#verdictBox [data-best-payout]")).to_have_text("Best EV $7.10 / hand ($70.95 / 10 plays)")
+    expect(page.locator("#verdictBox [data-best-payout]")).to_be_in_viewport(ratio=1)
     expect(page.get_by_text("3-royal vs 4-Broadway · +4.116559 cr/hand", exact=True)).to_be_in_viewport(ratio=1)
     page.screenshot(path=evidence / "royal-graded.png")
     page.reload()
@@ -496,16 +582,30 @@ def checker_hint(page: Page, evidence: Path) -> None:
     expect(picks).to_have_count(52)
     widths = picks.evaluate_all("cards => cards.map(card => card.getBoundingClientRect().width)")
     assert min(widths) >= 24, f"Checker picks are too narrow: {min(widths):.2f}px"
-    for picked, name in enumerate(("Ace of diamonds", "3 of spades", "King of hearts", "2 of spades", "10 of clubs"), start=1):
+    explain = page.get_by_role("button", name="Explain hold", exact=True)
+    expect(explain).to_be_hidden()
+    for picked, name in enumerate(("Ace of diamonds", "3 of spades", "2 of spades", "10 of clubs", "King of hearts"), start=1):
         card = deck.get_by_role("button", name=name, exact=True)
-        card.scroll_into_view_if_needed()
+        card.evaluate("node => node.scrollIntoView({block: 'center'})")
         viewport_tap(page, card)
         expect(page.get_by_role("group", name="Dealt 5-card hand").get_by_role("button", name=name, exact=True)).to_be_visible()
         expect(page.get_by_role("button", name=re.compile(r"^Empty slot"))).to_have_count(5 - picked)
+        if picked < 5:
+            expect(explain).to_be_hidden()
+    panel, before = open_review(page, explain, "Why this hold wins")
+    expect(panel).to_contain_text(re.compile(r"wheel", re.IGNORECASE))
+    page.screenshot(path=evidence / "checker-review-from-deck.png")
+    viewport_tap(page, panel.get_by_role("button", name="Back to hand", exact=True), minimum_height=44)
+    check_review_closed(page, panel, explain, before)
+
+    # Inspect the result above the cards separately from the scrollable picker.
+    page.locator("#verdictBox").evaluate("node => node.scrollIntoView({block: 'center'})")
+    inline_feedback_above_cards(page)
+    page.screenshot(path=evidence / "checker-inline-review.png")
+    check_why(page, evidence)
     show = page.get_by_role("button", name="Show EVs", exact=True)
     show.evaluate("node => node.scrollIntoView({block: 'center'})")
     check_chart(page, show, evidence / "checker-chart.png")
-    check_why(page, evidence, visible_before_scroll=False)
 
 
 def replay_empty(page: Page, evidence: Path) -> None:
@@ -545,7 +645,9 @@ def populated_replay(page: Page, evidence: Path) -> None:
         viewport_tap(page, page.get_by_role("button", name="King of hearts", exact=True))
         page.wait_for_timeout(270)  # Respect the hand-action double-tap guard between deals and grades.
         viewport_tap(page, draw, minimum_height=44)
-        expect(verdict).to_contain_text("Retests 1/2" if count == 1 else "Retest complete")
+        inline_feedback_above_cards(page)
+        retest = verdict.get_by_text("Retests 1/2" if count == 1 else "Retest complete", exact=True)
+        expect(retest).to_be_in_viewport(ratio=1)
         expect(accuracy).to_have_text("100%")
         expect(streak).to_have_text(str(count))
         if count == 1:
@@ -624,6 +726,9 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
         collect(checks, f"{engine} {width}×{height} Why? at ${denom:g}/coin", lambda: trainer_hint(page, evidence, denom))
         page.close()
     detail_cases = [
+        (320, 488, "Ordinary Quiz inline Why and review", ordinary_quiz_review),
+        (320, 488, "Cross Trainer inline Why and review", cross_trainer_review),
+        (320, 488, "Large wager inline Why and EV above cards", large_wager_inline_review),
         (320, 488, "Three to a royal explanation after reload", royal_hint),
         (1280, 900, "Three to a royal explanation after reload", royal_hint),
         (390, 844, "Royal rule and actual wrong-hold loss", royal_actual_loss),
@@ -645,6 +750,8 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
         (390, 844, "Empty Replay actions", replay_empty),
         (320, 488, "Populated Replay, chart, retests and isolated progress", populated_replay),
     ]
+    if landscape:
+        detail_cases.append((653, 280, "Landscape inline Why and EV visible", landscape_inline_review))
     for width, height, name, journey in detail_cases:
         evidence = dest / f"{engine}-{width}x{height}-{name.lower().replace(' ', '-')}"
         evidence.mkdir(parents=True, exist_ok=True)
