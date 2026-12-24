@@ -19,10 +19,13 @@ def main() -> None:
     parser.add_argument("browser_results", type=Path)
     parser.add_argument("native_results", type=Path)
     parser.add_argument("--edge-results", type=Path, required=True)
+    parser.add_argument("--web-pinch-results", type=Path, required=True)
+    parser.add_argument("--native-pinch-results", type=Path, required=True)
     args = parser.parse_args()
 
+    html = args.tested_html.read_bytes()
     with ZipFile(args.apk) as apk:
-        require(apk.read("assets/index.html") == args.tested_html.read_bytes(),
+        require(apk.read("assets/index.html") == html,
                 "The APK does not contain the HTML tested in the browser suite.")
 
     browser = json.loads(args.browser_results.read_text())
@@ -44,6 +47,11 @@ def main() -> None:
     edge_checks = {f"{engine} 390×844 Edge taps on Hold and Draw" for engine in ("chromium", "webkit")}
     require(edge_checks <= {check["name"] for check in browser},
             "The browser results must include the card edge, HELD label, and Draw edge checks in both engines.")
+    policy_checks = {
+        f"{engine} 390×844 Pinch policy on playfield and scroll panels" for engine in ("chromium", "webkit")
+    }
+    require(policy_checks <= {check["name"] for check in browser},
+            "The browser results must include the pinch policy checks in both engines.")
 
     native = json.loads(args.native_results.read_text())
     apk_sha = sha256(args.apk.read_bytes()).hexdigest()
@@ -72,6 +80,14 @@ def main() -> None:
                 "otherCardNotSelected", "drawReleaseOnCardIgnored", "canceledTouchIgnored",
             )),
             "The exact signed APK must pass edge taps, HELD label taps, and rejected touch releases.")
+    web_pinch = json.loads(args.web_pinch_results.read_text())
+    require(sha256(html).hexdigest() == web_pinch.get("htmlSha256") and
+            all(web_pinch.get(key) is True for key in ("pinchAndSpreadFixed", "scrollWorks", "twoFingerHoldWorks",
+                                                       "reloadRestoresScale")),
+            "The exact browser HTML must pass pinch, spread, scroll, simultaneous holds, and zoomed-tab reload.")
+    native_pinch = json.loads(args.native_pinch_results.read_text())
+    require(apk_sha == native_pinch.get("apkAfterSha256") and native_pinch.get("noZoomOnNativePinch") is True,
+            "The exact signed APK must pass the Android pinch and spread checks.")
     print("Android release gate passed for the exact signed APK.")
 
 

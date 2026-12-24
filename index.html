@@ -3,12 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.6" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="vp-trainer-version" content="1.8.7" />
   <script>
     if (window.VpTrainerDevice) {
-      document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1.0, user-scalable=no';
+      document.querySelector('meta[name="viewport"]').content += ', user-scalable=no';
       document.documentElement.classList.add('android-trainer');
+    } else {
+      // WebKit can also deliver a page-zoom gesture through these events.
+      for (const type of ['gesturestart', 'gesturechange']) {
+        document.addEventListener(type, event => event.preventDefault(), { passive: false });
+      }
     }
   </script>
   <meta name="theme-color" content="#0b2f85" />
@@ -56,7 +61,9 @@
       line-height: 1.35;
       overflow-x: hidden;
     }
-    html.android-trainer, .android-trainer body { touch-action: pan-x pan-y; }
+    html, body, .app, .settings-panel, .panel-body, .verdict, .hand-review, .log-list, .selftest-list {
+      touch-action: pan-x pan-y;
+    }
 
     .app {
       max-width: 560px;
@@ -254,9 +261,9 @@
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 6px;
-      touch-action: pan-y pinch-zoom;
+      touch-action: pan-y;
     }
-    body.checker-mode .cards-grid { touch-action: auto; }
+    body.checker-mode .cards-grid { touch-action: pan-x pan-y; }
     .card-slot {
       position: relative;
       padding: 0;
@@ -270,8 +277,9 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      touch-action: manipulation;
+      touch-action: pan-y;
     }
+    .card-face { touch-action: pan-y; }
     .android-trainer body.hand-in-play .card-slot, .android-trainer .deal-draw { touch-action: none; }
     .hold-badge {
       position: absolute;
@@ -545,7 +553,7 @@
       align-items: center;
       justify-content: center;
       padding: 0 10px;
-      touch-action: manipulation;
+      touch-action: pan-x pan-y;
     }
     .btn-primary {
       background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
@@ -774,7 +782,7 @@
       font-size: 11px;
       line-height: 1;
       cursor: pointer;
-      touch-action: manipulation;
+      touch-action: pan-x pan-y;
       user-select: none;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
     }
@@ -897,7 +905,7 @@
       text-align: left;
       color: var(--text);
       width: 100%;
-      touch-action: manipulation;
+      touch-action: pan-x pan-y;
     }
     .quiz-card:active { background: var(--surface-2); }
     .quiz-card.perfected { border-left-color: var(--ok); }

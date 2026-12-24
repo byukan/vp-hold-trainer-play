@@ -206,6 +206,20 @@ def edge_taps(page: Page, evidence: Path) -> None:
     page.screenshot(path=evidence / "draw-after-small-edge-slip.png")
 
 
+def pinch_policy(page: Page, _evidence: Path) -> None:
+    surfaces = ["html", "body", ".app", ".cards-grid", ".card-slot", ".card-face",
+                ".settings-panel", "#evPanel .panel-body", ".verdict", ".hand-review",
+                ".log-list", ".selftest-list"]
+    actions = {selector: page.locator(selector).first.evaluate("node => getComputedStyle(node).touchAction")
+               for selector in surfaces}
+    assert all("pan-y" in action.split() and "pinch-zoom" not in action.split()
+               for action in actions.values()), actions
+    assert page.locator(".cards-grid").evaluate("""node =>
+      ['gesturestart', 'gesturechange'].every(type =>
+        !node.dispatchEvent(new Event(type, {bubbles: true, cancelable: true})))
+    """), "WebKit gesture events must cancel page zoom"
+
+
 def inline_review_above_hand(page: Page, evidence: Path) -> None:
     restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
     cards = page.locator("#cardsGrid")
@@ -623,6 +637,7 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
         (320, 488, "Compact incorrect hold correction and badges", compact_correction),
         (320, 488, "Rapid Deal and first-tap Draw with and without holds", first_tap_draw),
         (390, 844, "Edge taps on Hold and Draw", edge_taps),
+        (390, 844, "Pinch policy on playfield and scroll panels", pinch_policy),
         (320, 488, "Inline EV and explanation above cards", inline_review_above_hand),
         (390, 844, "Inline EV and explanation above cards", inline_review_above_hand),
         (430, 932, "Inline EV and explanation above cards", inline_review_above_hand),
