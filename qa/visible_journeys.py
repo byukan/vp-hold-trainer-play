@@ -10,8 +10,9 @@ from typing import Callable
 
 from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
 
-PORTRAIT = [(320, 488), (360, 640), (390, 844), (412, 915)]
-LANDSCAPE = [(568, 320), (844, 390)]
+PORTRAIT = [(320, 488), (375, 540), (390, 536), (430, 571), (430, 601),
+            (360, 640), (390, 844), (412, 915), (430, 932)]
+LANDSCAPE = [(480, 320), (568, 320), (653, 280), (844, 390)]
 DESKTOP = [(1280, 900)]
 DEAL_SEED = """(() => {
   let seed = 94127;
@@ -50,7 +51,7 @@ def open_pays_before_grade(page: Page) -> None:
     expect(sheet).to_be_visible()
     expect(sheet.get_by_role("button", name="Hold EVs")).to_be_disabled()
     expect(sheet.get_by_text(re.compile(r"EVs unlock after"))).to_be_visible()
-    viewport_tap(page, sheet.get_by_role("button", name="Close", exact=True))
+    viewport_tap(page, sheet.get_by_role("button", name="Close", exact=True), minimum_height=44)
 
 
 def check_chart(page: Page, opener: Locator, evidence: Path) -> None:
@@ -64,7 +65,7 @@ def check_chart(page: Page, opener: Locator, evidence: Path) -> None:
     region.focus()
     page.keyboard.press("End")
     expect(table.get_by_role("row").last).to_be_in_viewport()
-    viewport_tap(page, sheet.get_by_role("button", name="Close", exact=True))
+    viewport_tap(page, sheet.get_by_role("button", name="Close", exact=True), minimum_height=44)
     expect(opener).to_be_focused()
 
 
@@ -89,9 +90,94 @@ def trainer_journey(page: Page, evidence: Path) -> None:
     expect(cards.nth(3)).to_have_attribute("aria-pressed", "true")
     page.screenshot(path=evidence / "held.png")
     viewport_tap(page, draw, minimum_height=44)
+    page.screenshot(path=evidence / "graded.png")
     expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_in_viewport(ratio=1)
     assert [bookend(page, card) for card in cards.all()] == start, "Cards moved between deal and grade"
-    page.screenshot(path=evidence / "graded.png")
+    viewport = page.viewport_size
+    if viewport and viewport["height"] < viewport["width"] <= 680:
+        verdict = page.locator(".graded-verdict-heading .verdict-title > span:first-child")
+        assert verdict.evaluate("node => node.scrollWidth <= node.clientWidth"), "Grade title was truncated"
+        expect(page.get_by_text(re.compile(r"^Best:"))).to_be_in_viewport(ratio=1)
+
+
+def phone_layout(page: Page, width: int, height: int) -> None:
+    title = page.locator(".brand-title")
+    draw = page.get_by_role("button", name="DRAW", exact=True)
+    expect(title).to_be_in_viewport(ratio=1)
+    expect(draw).to_be_in_viewport(ratio=1)
+    expect(page.locator(".play-progress")).to_be_in_viewport(ratio=1)
+    assert title.evaluate("node => getComputedStyle(node).fontFamily").endswith("sans-serif")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    title_box, draw_box = title.bounding_box(), draw.bounding_box()
+    assert title_box and draw_box
+    assert title_box["y"] >= (10 if width < height else 6), "Title needs a top inset"
+    if width < height:
+        pay = page.locator(".machine-paytable").bounding_box()
+        verdict = page.locator("#verdictBox").bounding_box()
+        assert pay and verdict
+        assert 0 <= verdict["y"] - (pay["y"] + pay["height"]) <= 16, "Gap after paytable is too large"
+        assert draw_box["width"] >= width - 24, "Draw should fill the available width"
+        assert draw_box["height"] >= (88 if height >= 800 else 56), "Draw tap area is too short"
+
+
+def compact_correction(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["2s", "4h", "Ad", "Jh", "Jc"], 0)
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=56)
+    expect(page.get_by_text(re.compile(r"^Best:"))).to_be_in_viewport(ratio=1)
+    readout = page.locator(".machine-readout").bounding_box()
+    assert readout
+    badges = page.locator("#cardsGrid .best-outline .best-tag")
+    expect(badges).to_have_count(2)
+    for badge in badges.all():
+        box = badge.bounding_box()
+        assert box and box["y"] + box["height"] <= readout["y"], "BEST badge overlaps the wager row"
+    page.screenshot(path=evidence / "compact-correction.png")
+
+
+def checker_keyboard_focus(page: Page, evidence: Path) -> None:
+    viewport_tap(page, page.get_by_role("tab", name="Checker", exact=True))
+    page.locator("#checkerGrid .picker-card").first.focus()
+    for _ in range(5):
+        page.keyboard.press("Enter")
+    opener = page.locator("#checkerEvsBtn")
+    expect(opener).to_be_focused()
+    expect(opener).to_be_in_viewport(ratio=1)
+    page.keyboard.press("Enter")
+    expect(page.get_by_role("dialog", name="Exact Hold EVs")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(opener).to_be_focused()
+    expect(opener).to_be_in_viewport(ratio=1)
+    page.screenshot(path=evidence / "checker-keyboard-focus.png")
+
+
+def large_text_progress(page: Page, evidence: Path) -> None:
+    page.add_init_script("""window.VpTrainerDevice = {
+      systemFontScale: () => 2, readState: () => null, writeState: () => true
+    };""")
+    page.wait_for_function("() => localStorage.getItem('vp_hold_trainer_state_v1') !== null")
+    page.evaluate("""() => {
+      const key = 'vp_hold_trainer_state_v1';
+      const state = JSON.parse(localStorage.getItem(key));
+      state.denom = 10000;
+      state.stats['stp_jacks::trainer'] = {
+        hands: 14, streak: 13, bestStreak: 13,
+        evAccuracy: {hands: 14, bestEv: 100, lostEv: 0.0001}
+      };
+      localStorage.setItem(key, JSON.stringify(state));
+    }""")
+    page.reload()
+    page.locator("body").evaluate("node => { node.style.webkitTextSizeAdjust = '200%'; }")
+    expect(page.locator("#playEvAccuracy")).to_have_text(">99.99%")
+    drawn = page.get_by_role("button", name="DRAW", exact=True)
+    drawn.scroll_into_view_if_needed()
+    expect(drawn).to_be_in_viewport(ratio=1)
+    assert page.locator(".machine-readout").evaluate("""row => {
+      const accuracy = row.querySelector('#playEvAccuracy').getBoundingClientRect();
+      const bet = row.querySelector('#mrBet').getBoundingClientRect();
+      const denom = row.querySelector('#mrDenom').getBoundingClientRect();
+      return accuracy.bottom <= Math.min(bet.top, denom.top) && row.scrollWidth <= row.clientWidth;
+    }"""), "Enlarged EV accuracy overlaps the wager"
+    page.screenshot(path=evidence / "large-text-progress.png")
 
 
 def review_trainer(page: Page, evidence: Path) -> None:
@@ -257,7 +343,7 @@ def checker_hint(page: Page, evidence: Path) -> None:
         expect(page.get_by_role("group", name="Dealt 5-card hand").get_by_role("button", name=name, exact=True)).to_be_visible()
         expect(page.get_by_role("button", name=re.compile(r"^Empty slot"))).to_have_count(5 - picked)
     show = page.get_by_role("button", name="Show EVs", exact=True)
-    show.scroll_into_view_if_needed()
+    show.evaluate("node => node.scrollIntoView({block: 'center'})")
     check_chart(page, show, evidence / "checker-chart.png")
     check_why(page, evidence, visible_before_scroll=False)
 
@@ -269,6 +355,49 @@ def replay_empty(page: Page, evidence: Path) -> None:
     expect(page.get_by_role("button", name="Change wager", exact=True)).to_be_hidden()
     viewport_tap(page, page.get_by_role("button", name="Go to Trainer", exact=True))
     expect(page.get_by_role("button", name="DRAW", exact=True)).to_be_in_viewport(ratio=1)
+
+
+def populated_replay(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["Ad", "3s", "Kh", "2s", "Tc"], 0)
+    cards = card_buttons(page)
+    original_cards = sorted(cards.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)"))
+    draw = page.get_by_role("button", name="DRAW", exact=True)
+    deal = page.get_by_role("button", name="DEAL", exact=True)
+    verdict = page.locator("#verdictBox")
+    streak = page.locator("#playStreak")
+    accuracy = page.locator("#playEvAccuracy")
+    badge = page.locator("#replayBadge")
+
+    viewport_tap(page, page.get_by_role("button", name="Ace of diamonds", exact=True))
+    viewport_tap(page, draw, minimum_height=44)
+    expect(verdict).to_contain_text("Close miss")
+    expect(accuracy).to_have_text("99.78%")
+    expect(badge).to_have_text("1")
+
+    replay = page.get_by_role("tab", name=re.compile(r"^Replay\s+1$", re.IGNORECASE))
+    viewport_tap(page, replay)
+    expect(replay).to_have_attribute("aria-selected", "true")
+    assert sorted(cards.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)")) == original_cards
+    expect(accuracy).to_have_text("—")
+    expect(streak).to_have_text("0")
+    open_pays_before_grade(page)
+    for count in (1, 2):
+        viewport_tap(page, page.get_by_role("button", name="King of hearts", exact=True))
+        page.wait_for_timeout(270)  # Respect the hand-action double-tap guard between deals and grades.
+        viewport_tap(page, draw, minimum_height=44)
+        expect(verdict).to_contain_text("Retests 1/2" if count == 1 else "Retest complete")
+        expect(accuracy).to_have_text("100%")
+        expect(streak).to_have_text(str(count))
+        if count == 1:
+            check_chart(page, page.get_by_role("button", name="Show EVs", exact=True), evidence / "replay-chart.png")
+        page.wait_for_timeout(270)
+        viewport_tap(page, deal, minimum_height=44)
+
+    expect(badge).to_be_hidden()
+    expect(page.get_by_text("No saved mistakes to replay", exact=True)).to_be_visible()
+    viewport_tap(page, page.get_by_role("button", name="Go to Trainer", exact=True))
+    expect(accuracy).to_have_text("99.78%")
+    expect(streak).to_have_text("0")
 
 
 def new_page(browser: Browser, width: int, height: int, url: str) -> Page:
@@ -298,6 +427,8 @@ def collect_trainer(browser: Browser, url: str, evidence: Path, width: int, heig
     page = new_page(browser, width, height, url)
     page.screenshot(path=evidence / "first-screen.png")
     tag = f"{browser.browser_type.name} {width}×{height}"
+    if (width, height) in PORTRAIT + LANDSCAPE:
+        collect(checks, f"{tag} title, spacing, progress and Draw tap area", lambda: phone_layout(page, width, height))
     if collect(checks, f"{tag} first-fold Trainer, pays, holds and grade", lambda: trainer_journey(page, evidence)):
         if not collect(checks, f"{tag} direct Show EVs, 32 rows, close, reload and next deal", lambda: review_trainer(page, evidence)):
             if page.get_by_role("button", name="Show EVs", exact=True).count() == 0:
@@ -340,8 +471,13 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
         (390, 844, "Tied holds explanation", tied_hint),
         (320, 488, "Checker deck and hint", checker_hint),
         (360, 640, "Checker deck and hint", checker_hint),
+        (375, 667, "Checker deck and hint", checker_hint),
         (390, 844, "Checker deck and hint", checker_hint),
+        (320, 488, "Checker keeps keyboard focus visible", checker_keyboard_focus),
+        (320, 488, "Compact incorrect hold correction and badges", compact_correction),
+        (320, 488, "Enlarged practice progress and wager", large_text_progress),
         (390, 844, "Empty Replay actions", replay_empty),
+        (320, 488, "Populated Replay, chart, retests and isolated progress", populated_replay),
     ]
     for width, height, name, journey in detail_cases:
         evidence = dest / f"{engine}-{width}x{height}-{name.lower().replace(' ', '-')}"
