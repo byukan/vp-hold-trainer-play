@@ -568,6 +568,47 @@ def large_wager_inline_review(page: Page, evidence: Path) -> None:
     inline_wager_review(page, evidence, 10000, "$24,243.83", "$24,297.65")
 
 
+def text_spacing_review(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0, 10000)
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    page.add_style_tag(content="""
+      * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }
+      p { margin-block-end: 2em !important; }
+    """)
+    report = page.locator("#verdictBox")
+    title = report.locator(".graded-verdict-heading .verdict-title > span:first-child")
+    expect(title).to_have_text("Incorrect")
+    expect(page.locator("#replayBadge")).to_have_text("1")
+    for label in (title, page.locator("#replayTab")):
+        assert label.evaluate("""element => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const left = element.getBoundingClientRect().left + element.clientLeft;
+          const right = left + element.clientWidth;
+          return [...range.getClientRects()].every(rect =>
+            rect.left >= left - 1 && rect.right <= right + 1);
+        }"""), f"Text spacing clips {label.inner_text()}"
+
+    explanation = report.locator(".inline-review p")
+    explanation.scroll_into_view_if_needed()
+    assert explanation.evaluate("""element => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const {left, right, top, bottom} = element.closest(".verdict").getBoundingClientRect();
+      return [...range.getClientRects()].every(rect =>
+        rect.left >= left - 1 && rect.right <= right + 1 &&
+        rect.top >= top - 1 && rect.bottom <= bottom + 1);
+    }"""), "The inline explanation must be readable by scrolling the grade"
+    page.screenshot(path=evidence / "text-spacing-explanation.png")
+
+    why = report.get_by_role("button", name="Why?")
+    why.scroll_into_view_if_needed()
+    viewport_tap(page, why)
+    expect(page.get_by_role("dialog", name="Why this hold wins")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(why).to_be_focused()
+
+
 def landscape_inline_review(page: Page, evidence: Path) -> None:
     inline_wager_review(page, evidence, 1, "$2.42", "$2.43", allow_adjacent=True)
 
@@ -868,7 +909,7 @@ def tied_hint(page: Page, evidence: Path) -> None:
     expect(page.get_by_text("Correct", exact=True)).to_be_visible()
     highlight = page.locator("#cardsGrid .best-outline")
     expect(highlight).to_have_count(1)
-    expect(highlight).to_have_attribute("aria-label", "Ace of spades held")
+    expect(highlight).to_have_attribute("aria-label", "Ace of spades held, best hold")
     expect(page.locator("#playStreak")).to_have_text("1")
     expect(page.locator("#playEvAccuracy")).to_have_text("100%")
     why = page.get_by_role("button", name="Why?", exact=True)
@@ -984,7 +1025,9 @@ def checker_hint(page: Page, evidence: Path) -> None:
         card = deck.get_by_role("button", name=name, exact=True)
         card.evaluate("node => node.scrollIntoView({block: 'center'})")
         viewport_tap(page, card)
-        expect(page.get_by_role("group", name="Dealt 5-card hand").get_by_role("button", name=name, exact=True)).to_be_visible()
+        accessible_name = f"{name}, best hold" if picked == 5 else name
+        expect(page.get_by_role("group", name="Dealt 5-card hand").get_by_role(
+            "button", name=accessible_name, exact=True)).to_be_visible()
         expect(page.get_by_role("button", name=re.compile(r"^Empty slot"))).to_have_count(5 - picked)
         if picked < 5:
             expect(explain).to_be_hidden()

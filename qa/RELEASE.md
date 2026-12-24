@@ -16,7 +16,9 @@ Record the Android WebView version and inspect the compact native graded screen 
 
 On the exact signed Android build, send a two-finger spread and pinch through the Android touchscreen input path. Check that the title, card row, and Draw bounds stay fixed in both directions. Tap two cards at once and check that both holds register. Use Why? from a saved grade to check that the explanation opens over the hand, returns to the same position with Android Back and Back to hand, and leaves enlarged system text readable. Use the previous APK as a control when changing gesture handling.
 
-On the browser build, send a two-finger spread and pinch through Chromium's mobile input path on the playfield, settings, the EV chart, and Why. Compare the visual viewport scale and control positions before and after each gesture. Check one-finger scrolling inside Settings and the chart, and two simultaneous card holds. Start with a zoomed tab on the old build and refresh that same tab to the update to verify it restores normal scale. In WebKit, verify the panning policy applies to each scroll surface and that the gesture-event fallback cancels page zoom without suppressing ordinary touch events.
+On the browser build, send a two-finger spread and pinch through Chromium's mobile input path on the playfield, settings, the EV chart, and Why. Compare the visual viewport scale and control positions before and after each gesture. Check one-finger scrolling inside Settings and the chart, and two simultaneous card holds. Start with a zoomed tab on the historical control and refresh that same tab to the update to verify the default restores normal scale. Exercise the browser's optional pinch zoom and verify the preference survives reload. In WebKit, verify the panning policy applies to each scroll surface and that the gesture-event fallback honors the preference without suppressing ordinary touch events.
+
+Test ordinary keyboard traversal and activation, including after turning off the single-key shortcuts. Verify that the shortcut toggle applies immediately and persists through reload and Android reopen. Check all five Hold shortcuts and the chart and bet shortcuts while enabled. Verify modal labels, initial focus, focus containment, Escape or Android Back, and return to the opening control. Inspect the 320-pixel layout and enlarged text as well as full-size play.
 
 After grading, require the entire short Why above the cards without scrolling the report. Exercise regular Trainer, an ordinary quiz, Cross Trainer, both hands of a paired quiz, Replay, and Checker. Use a short portrait viewport and short landscape, including a high denomination. Open and close the longer review on the same hand and compare the card coordinates and page scroll before and after.
 
@@ -28,11 +30,11 @@ With an unfinished Quiz saved, confirm the menu offers Resume for that round. Us
 
 Exercise Deal → Hold → Draw and Deal → Draw in a single native touchscreen sequence with no pause between actions. Verify that the first Draw grades the current hand, a repeated tap on a just-graded hand leaves its result visible, and the native compatibility click adds no action. Include a short same-card and Draw-button finger drift, a canceled gesture, and simultaneous card holds. Add the quick sequence to the visible browser checks with the app clock paused so test waits cannot hide an ignored tap.
 
-Send card down → Draw down → card up → Draw up with two simultaneous touchscreen contacts. Run the sequence in both browsers and in the exact signed Android candidate. The same hand must grade on the first Draw, use the committed hold, and increase the practice count exactly once. Signed 1.8.11 provides a passing comparison for the upgrade. Signed 1.8.8 reproduces the historical missed Draw for testing changes to the gesture regression.
+Send card down → Draw down → card up → Draw up with two simultaneous touchscreen contacts. Run the sequence in both browsers and in the exact signed Android candidate. The same hand must grade on the first Draw, use the committed hold, and increase the practice count exactly once. Signed 1.8.12 provides a passing comparison for the upgrade. Signed 1.8.8 reproduces the historical missed Draw for testing changes to the gesture regression.
 
 Start taps just inside a card and Draw and release a few pixels into the neighboring space. Both should register once. Tap the visible HELD label to release that card. Verify a wider movement or a release over another card cannot trigger an unintended selection. Run those checks against the browser and the exact signed APK.
 
-Before publishing an Android APK, run the release gate as shown below. It requires the full visible journeys and exact artifact evidence for overlapping touches, native taps and retention, pinch protection, compact Quiz review, enlarged system text, and direct Quiz selection with a separate Resume path.
+Before publishing an Android APK, run the release gate as shown below. It requires the full visible journeys and exact artifact evidence for overlapping touches, native taps and retention, pinch protection, compact Quiz review, enlarged system text, keyboard preferences, and direct Quiz selection with a separate Resume path. The bundled `qa/PACKAGE.md` documents the guarded publisher for the complete release.
 
 Keep a graded 5♣ J♥ Q♥ K♠ A♥ fixture from the previous signed APK. After an in-place update, check that its grade is preserved, Why? shows the three-to-a-royal rule and +4.116559 credits per hand, and a discard-all answer shows its own 5.556733-credit loss. Check the buttons and explanation on the rendered Android screen.
 
@@ -42,6 +44,7 @@ Playwright’s standard visibility check and automatic scroll on `Locator.tap()`
 evidence=/path/to/test-evidence
 candidate=/path/to/candidate/index.html
 apk=/path/to/signed-release.apk
+axe=/path/to/axe-core-4.14.1/axe.min.js
 mkdir -p "$evidence"
 uv run --python 3.12 --with playwright==1.58.0 playwright install chromium webkit firefox
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.6/index.html -o "$evidence/zoomable-1.8.6.html"
@@ -52,6 +55,8 @@ unzip -p "$apk" assets/index.html > "$evidence/apk-index.html"
 cmp "$candidate" "$evidence/apk-index.html"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/apk-index.html" --evidence "$evidence/packaged-ui"
+uv run --python 3.12 --with playwright==1.58.0 python qa/accessibility_audit.py \
+  "$candidate" --axe "$axe" --allow-tested-viewport-lock --evidence "$evidence/accessibility"
 uv run --python 3.12 python qa/verify_android_release.py \
   "$apk" "$evidence/apk-index.html" "$evidence/packaged-ui/results.json" "$evidence/native/native-tap-result.json" \
   --edge-results "$evidence/native/native-edge-result.json" \
@@ -60,10 +65,14 @@ uv run --python 3.12 python qa/verify_android_release.py \
   --native-pinch-results "$evidence/native/native-pinch-result.json" \
   --native-review-results "$evidence/native/native-review-result.json" \
   --native-enlarged-results "$evidence/native/native-enlarged-result.json" \
-  --native-quiz-start-results "$evidence/native/native-quiz-start-result.json"
+  --native-quiz-start-results "$evidence/native/native-quiz-start-result.json" \
+  --native-a11y-preferences-results "$evidence/native/native-a11y-preferences-result.json" \
+  --accessibility-results "$evidence/accessibility/accessibility-audit.json"
 ```
 
 The runner exits nonzero if an expected action is absent, clipped, obscured, cropped, or fails its journey. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls.
+
+The axe audit retains the raw `meta-viewport` finding in default locked views. The supported release policy requires clean zoom-enabled scans at both phone sizes in both engines, plus the actual zoom and keyboard preference checks on both exact HTML copies. Review manual findings with rendered evidence and record the coverage in the release report.
 
 ## After publishing
 

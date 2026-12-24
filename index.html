@@ -4,23 +4,63 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.12" />
+  <meta name="vp-trainer-version" content="1.8.13" />
   <script>
-    if (window.VpTrainerDevice) {
-      document.querySelector('meta[name="viewport"]').content += ', user-scalable=no';
-      document.documentElement.classList.add('android-trainer');
-    } else {
-      // WebKit can also deliver a page-zoom gesture through these events.
-      for (const type of ['gesturestart', 'gesturechange']) {
-        document.addEventListener(type, event => event.preventDefault(), { passive: false });
+    const trainerInputPreferences = (() => {
+      const root = document.documentElement;
+      const viewport = document.querySelector('meta[name="viewport"]');
+      const fixedViewport = viewport.content;
+      const native = Boolean(window.VpTrainerDevice);
+      const shortcutsKey = "vp_hold_trainer_printable_shortcuts_v1";
+      const zoomKey = "vp_hold_trainer_browser_zoom_v1";
+
+      function readPreference(key) {
+        try { return localStorage.getItem(key); } catch (_) { return null; }
       }
-    }
+
+      function writePreference(key, enabled) {
+        try { localStorage.setItem(key, enabled ? "on" : "off"); } catch (_) {}
+      }
+
+      function applyBrowserZoom(enabled) {
+        root.classList.toggle("browser-zoom", enabled);
+        viewport.content = enabled ? fixedViewport.replace("maximum-scale=1.0", "maximum-scale=5.0") : fixedViewport;
+      }
+
+      let singleKeyShortcuts = readPreference(shortcutsKey) !== "off";
+      if (native) {
+        viewport.content = fixedViewport + ", user-scalable=no";
+        root.classList.add("android-trainer");
+      } else {
+        applyBrowserZoom(readPreference(zoomKey) === "on");
+        // WebKit can also deliver a page-zoom gesture through these events.
+        for (const type of ["gesturestart", "gesturechange"]) {
+          document.addEventListener(type, event => {
+            if (!root.classList.contains("browser-zoom")) event.preventDefault();
+          }, { passive: false });
+        }
+      }
+
+      return {
+        get singleKeyShortcuts() { return singleKeyShortcuts; },
+        set singleKeyShortcuts(enabled) {
+          singleKeyShortcuts = enabled;
+          writePreference(shortcutsKey, enabled);
+        },
+        get browserZoom() { return root.classList.contains("browser-zoom"); },
+        set browserZoom(enabled) {
+          if (native) return;
+          applyBrowserZoom(enabled);
+          writePreference(zoomKey, enabled);
+        }
+      };
+    })();
   </script>
   <meta name="theme-color" content="#09098f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="VP Hold" />
-  <meta name="description" content="Offline exact-enumeration video poker hold trainer for Jacks or Better, Bonus Poker, and Super Triple Play." />
+  <meta name="description" content="Exact video poker hold trainer for Jacks or Better, Bonus Poker, and Super Triple Play. The Android app supports offline practice." />
   <link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22Video%20Poker%20Hold%20Trainer%22%2C%22short_name%22%3A%22VP%20Hold%22%2C%22start_url%22%3A%22.%22%2C%22display%22%3A%22standalone%22%2C%22orientation%22%3A%22portrait%22%2C%22background_color%22%3A%22%2309098f%22%2C%22theme_color%22%3A%22%2309098f%22%2C%22icons%22%3A%5B%7B%22src%22%3A%22data%3Aimage%2Fsvg%2Bxml%2C%253Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%20192%20192%27%253E%253Crect%20width%3D%27192%27%20height%3D%27192%27%20rx%3D%2740%27%20fill%3D%27%25230d1117%27%2F%253E%253Crect%20x%3D%2734%27%20y%3D%2722%27%20width%3D%27124%27%20height%3D%27148%27%20rx%3D%2718%27%20fill%3D%27%2523fcfcfd%27%2F%253E%253Cpath%20fill%3D%27%2523dc2626%27%20d%3D%27M96%20130l-5.2-4.7C72.4%20108.6%2060%2097.4%2060%2083.7%2060%2072.5%2068.8%2064%2079.8%2064c6.3%200%2012.3%202.9%2016.2%207.5%203.9-4.6%209.9-7.5%2016.2-7.5%2011%200%2019.8%208.5%2019.8%2019.7%200%2013.7-12.4%2024.9-30.8%2041.6L96%20130z%27%2F%253E%253C%2Fsvg%253E%22%2C%22sizes%22%3A%22192x192%22%2C%22type%22%3A%22image%2Fsvg%2Bxml%22%2C%22purpose%22%3A%22any%20maskable%22%7D%5D%7D" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230d1117'/%3E%3Crect x='34' y='22' width='124' height='148' rx='18' fill='%23fcfcfd'/%3E%3Cpath fill='%23dc2626' d='M96 130l-5.2-4.7C72.4 108.6 60 97.4 60 83.7 60 72.5 68.8 64 79.8 64c6.3 0 12.3 2.9 16.2 7.5 3.9-4.6 9.9-7.5 16.2-7.5 11 0 19.8 8.5 19.8 19.7 0 13.7-12.4 24.9-30.8 41.6L96 130z'/%3E%3C/svg%3E" />
   <title>VP Hold Trainer</title>
@@ -45,11 +85,17 @@
       --card-bg: #ffffff;
       --suit-red: #d40000;
       --suit-black: #000000;
+      --page-touch-action: pan-x pan-y;
+      --card-touch-action: pan-y;
       --radius: 8px;
       --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
 
+    :root.browser-zoom {
+      --page-touch-action: manipulation;
+      --card-touch-action: pan-y pinch-zoom;
+    }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0;
@@ -62,7 +108,7 @@
       overflow-x: hidden;
     }
     html, body, .app, .settings-panel, .panel-body, .verdict, .hand-review, .log-list, .selftest-list {
-      touch-action: pan-x pan-y;
+      touch-action: var(--page-touch-action);
     }
 
     .app {
@@ -261,9 +307,9 @@
       display: grid;
       grid-template-columns: repeat(5, minmax(0, 1fr));
       gap: 6px;
-      touch-action: pan-y;
+      touch-action: var(--card-touch-action);
     }
-    body.checker-mode .cards-grid { touch-action: pan-x pan-y; }
+    body.checker-mode .cards-grid { touch-action: var(--page-touch-action); }
     .card-slot {
       position: relative;
       padding: 0;
@@ -277,9 +323,9 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      touch-action: pan-y;
+      touch-action: var(--card-touch-action);
     }
-    .card-face { touch-action: pan-y; }
+    .card-face { touch-action: var(--card-touch-action); }
     .android-trainer body.hand-in-play .card-slot, .android-trainer .deal-draw { touch-action: none; }
     .hold-badge {
       position: absolute;
@@ -553,7 +599,7 @@
       align-items: center;
       justify-content: center;
       padding: 0 10px;
-      touch-action: pan-x pan-y;
+      touch-action: var(--page-touch-action);
     }
     .btn-primary {
       background: linear-gradient(180deg, #ef4444 0%, #b91c1c 100%);
@@ -782,7 +828,7 @@
       font-size: 11px;
       line-height: 1;
       cursor: pointer;
-      touch-action: pan-x pan-y;
+      touch-action: var(--page-touch-action);
       user-select: none;
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
     }
@@ -906,7 +952,7 @@
       text-align: left;
       color: var(--text);
       width: 100%;
-      touch-action: pan-x pan-y;
+      touch-action: var(--page-touch-action);
     }
     .quiz-card:active { background: var(--surface-2); }
     .quiz-card.perfected { border-left-color: var(--ok); }
@@ -1333,7 +1379,7 @@
     body.cross-mode .verdict{height:216px;min-height:216px;max-height:216px}
 
     /* The EV panel expands below the playfield and controls. */
-    main{display:flex;flex-direction:column;gap:10px;flex:none}
+    #modePanel{display:flex;flex-direction:column;gap:10px;flex:none}
     #evPanel .panel-body {
       margin-top: 4px;
       max-height: min(52dvh, 392px);
@@ -1387,7 +1433,7 @@
       max-width: var(--app-width-limit);
       padding-inline: max(10px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-right));
     }
-    main { gap: 6px; }
+    #modePanel { gap: 6px; }
     .header {
       height: var(--header-height);
       padding: 0 2px 8px;
@@ -1397,6 +1443,7 @@
       box-shadow: none;
     }
     .brand-title {
+      margin: 0;
       color: var(--text);
       font: 750 clamp(23px, 6vw, 30px)/1.1 var(--font);
       letter-spacing: -.035em;
@@ -1656,6 +1703,8 @@
     .why-hold { border-color: #767aa5; background: var(--silver-button); }
     @media (max-width: 359px) {
       .graded-verdict-heading .verdict-title { font-size: 12px; letter-spacing: .02em; }
+      #replayTab { padding-inline: 0; }
+      #replayBadge { padding-inline: 2px; }
     }
     @media (max-width: 600px) and (max-height: 570px) {
       .show-hold-evs, .why-hold { min-height: 28px; }
@@ -1936,6 +1985,18 @@
       background: #0209119c;
       touch-action: none;
     }
+    .browser-zoom :is(#settingsBackdrop, #evBackdrop) { touch-action: var(--page-touch-action); }
+    .android-trainer #browserZoomSetting { display: none; }
+    .input-preference {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .input-preference input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--gold); }
+    .input-preference-hint { margin: 0 0 0 30px; color: var(--muted); font-size: 12px; }
     #evBackdrop { z-index: 61; }
     body.quiz-list-view .machine-paytable, body.quiz-list-view .machine-readout { display: none; }
     .empty-actions .btn[hidden] { display: none; }
@@ -2464,7 +2525,13 @@
       body.hand-in-play:not(.system-large-text) .verdict :is(
         .best-ev-ten, .inline-review .memory-hint, .review-extra, .graded-verdict-heading .verdict-title > span + span
       ) { display: none; }
-      body.hand-in-play:not(.system-large-text) .graded-verdict-heading { gap: 5px; align-items: center; }
+      body.hand-in-play:not(.system-large-text) .graded-verdict-heading {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 5px;
+        align-items: center;
+      }
       body.hand-in-play:not(.system-large-text) .graded-verdict-heading .verdict-title { font-size: 11.5px; }
       body.hand-in-play:not(.system-large-text) .graded-verdict-actions { gap: 4px; }
       body.hand-in-play:not(.system-large-text) .graded-verdict-actions :is(.why-hold, .show-hold-evs) {
@@ -2666,10 +2733,10 @@
 </style>
 </head>
 <body>
-  <div class="app">
+  <main class="app">
     <header class="header">
       <div class="brand">
-        <div class="brand-title">VP Hold Trainer</div>
+        <h1 class="brand-title">VP Hold Trainer</h1>
         <p class="practice-save-status" id="practiceSaveStatus" role="status"></p>
         <div class="brand-sub" id="activeGameSubtitle">Jacks or Better 9/5</div>
       </div>
@@ -2705,6 +2772,7 @@
         </div>
         <div id="denomError" class="denom-error" role="status"></div>
         <div class="bet-total" id="betTotal"></div>
+        <div class="paytable-mini" id="customWagerNote" role="status" hidden>This paytable only pays at 5 coins.</div>
       </section>
       <section class="rtp-line" id="rtpLine" aria-label="Theoretical return and standard deviation"></section>
       <h3 class="settings-section-title">Practice</h3>
@@ -2718,6 +2786,21 @@
         </select>
       </div>
       <div><button type="button" class="btn-sm" id="soundToggleBtn" aria-pressed="true">SOUND ON</button></div>
+      <h3 class="settings-section-title">Accessibility</h3>
+      <div>
+        <label class="input-preference">
+          <input id="singleKeyShortcuts" type="checkbox" aria-describedby="shortcutHint" checked />
+          <span>Single-key shortcuts</span>
+        </label>
+        <p class="input-preference-hint" id="shortcutHint">Use 1–5 to hold cards, E for EVs, and B to change the bet on eligible games.</p>
+      </div>
+      <div id="browserZoomSetting">
+        <label class="input-preference">
+          <input id="browserZoom" type="checkbox" aria-describedby="browserZoomHint" />
+          <span>Allow browser zoom</span>
+        </label>
+        <p class="input-preference-hint" id="browserZoomHint">Use two fingers to enlarge the page.</p>
+      </div>
       <h3 class="settings-section-title">Progress</h3>
       <section class="stats-bar" aria-label="Progress for this game and mode" aria-describedby="accuracyNote">
         <div class="stat-cell">
@@ -2819,7 +2902,7 @@
 
 
 
-    <main id="modePanel" role="tabpanel" aria-labelledby="trainerTab">
+    <div id="modePanel" role="tabpanel" aria-labelledby="trainerTab">
       <div class="quiz-progress-bar" id="quizProgressBar">
         <button type="button" class="btn-sm" id="quizBackBtn" style="padding:4px 9px;">← Quizzes</button>
         <span id="quizRunTitle" tabindex="-1"></span>
@@ -2842,7 +2925,7 @@
         <button type="button" class="machine-paytable-toggle" id="evsBtn" aria-expanded="false" aria-controls="evPanelBody">
           <span class="machine-paytable-label">SEE PAYS / EVs</span> <span aria-hidden="true">▾</span>
         </button>
-        <section class="machine-pays" id="machinePays" role="table" aria-label="Current payouts in credits"></section>
+        <div class="machine-pays" id="machinePays" role="table" aria-label="Current payouts in credits"></div>
       </div>
 
       <section class="verdict" id="verdictBox" aria-live="polite">
@@ -2881,7 +2964,7 @@
           <button type="button" class="btn btn-secondary" id="checkerWhyBtn" data-review="holdExplanation" aria-haspopup="dialog" aria-controls="holdExplanation" hidden>Explain hold</button>
         </div>
       </div>
-    </main>
+    </div>
 
 
 
@@ -2914,7 +2997,7 @@
       </div>
       <span id="evLockNote">EVs unlock after DRAW</span>
       <div class="panel-body" id="evPanelBody" tabindex="0" role="region" aria-label="Scrollable paytable and hold values">
-        <section class="pay-marquee" id="payMarquee" role="table" aria-label="Paytable, 1 to 5 coins"></section>
+        <div class="pay-marquee" id="payMarquee" role="table" aria-label="Paytable, 1 to 5 coins"></div>
         <div class="ev-view" id="evChartView" hidden>
         <table class="ev-table" id="evTable">
           <thead>
@@ -2935,7 +3018,7 @@
     </section>
 
 
-  </div>
+  </main>
 
   <section class="save-conflict" id="saveConflict" role="alertdialog" aria-modal="true" aria-labelledby="saveConflictTitle" aria-describedby="saveConflictNote" hidden>
     <div>
@@ -3349,6 +3432,7 @@
     // Bit i of mask corresponds to keeping hand[i].
     const STP_IDS = { stp_jacks: true, stp_bonus: true };
     function isStpPt(pt) { return !!STP_IDS[pt.id] || !!pt.stp; }
+    function reducedRoyalPayout(royal) { return Math.round(royal * 250 / 800); }
     function isStpGame(id) { return isStpPt(PAYTABLE_MAP[id]); }
     // Per-coin pay vector at the selected bet. Plain games: royal pays the
     // 800/coin max-bet rate only at 5+ coins, 250/coin below. The app uses
@@ -3357,7 +3441,7 @@
     function vecForBet(pt, coins) {
       if (!coins) return pt.vec;
       const p = pt.pay;
-      const rfBase = Math.round(p.rf * 250 / 800);
+      const rfBase = reducedRoyalPayout(p.rf);
       let f = 1, rf = p.rf;
       if (isStpPt(pt)) {
         if (coins === 6) { f = 1; rf = p.rf; }
@@ -4059,6 +4143,23 @@
     }
 
     const DEFAULT_CUSTOM_PAY = { rf: 800, sf: 50, qA: 25, q24: 25, q5K: 25, fh: 9, fl: 5, st: 4, tr: 3, tp: 2, jb: 1 };
+    function customWagerPays(pay, coins) {
+      return Object.keys(DEFAULT_CUSTOM_PAY).some(key => {
+        const payout = key === "rf" && coins < 5 ? reducedRoyalPayout(pay[key]) : pay[key];
+        return payout > 0;
+      });
+    }
+
+    function customNeedsMaxBet(pay, stp) {
+      return !stp && !customWagerPays(pay, 1);
+    }
+
+    function coinsForGame(gameId, coins, customPay = appState.customPay, customStp = appState.customStp) {
+      if (STP_IDS[gameId] || (gameId === "custom" && customStp)) return 6;
+      if (gameId === "custom" && customNeedsMaxBet(customPay, customStp)) return 5;
+      return Math.min(Math.max(coins, 1), 5);
+    }
+
     const TRAINER_HISTORY_LIMIT = 128;
     const MISTAKE_HISTORY_LIMIT = 500;
     const MISTAKE_FALLBACK_LIMIT = 200;
@@ -4199,7 +4300,7 @@
         if (!parsed) return fallback;
         saveRevision = storedRevision(parsed);
         const savedGame = PAYTABLES.find(pt => pt.id === parsed.gameId);
-        const gameId = savedGame && (savedGame.id === "custom" || (parsed.igtDefaultV2 && !savedGame.hidden))
+        let gameId = savedGame && (savedGame.id === "custom" || (parsed.igtDefaultV2 && !savedGame.hidden))
           ? savedGame.id
           : "stp_jacks";
         const mode = ["trainer", "quiz", "replay", "checker"].includes(parsed.mode) ? parsed.mode : "trainer";
@@ -4236,6 +4337,9 @@
             if (Number.isFinite(v) && v >= 0 && v <= 100000) customPay[k] = v;
           }
         }
+        // The editor already rejects tables that never pay. If an older
+        // snapshot contains one, keep its custom fields and open a playable game.
+        if (gameId === "custom" && !customWagerPays(customPay, 5)) gameId = "stp_jacks";
         const quizScores = Object.create(null);
         if (parsed.quizScores && typeof parsed.quizScores === "object" && !Array.isArray(parsed.quizScores)) {
           for (const [k, v] of Object.entries(parsed.quizScores)) {
@@ -4246,7 +4350,7 @@
           ? [...new Set(parsed.checkerHand.filter(card => Number.isInteger(card) && card >= 0 && card < 52))].slice(0, 5)
           : [];
         const savedCoins = [1, 2, 3, 4, 5, 6].includes(parsed.coins) ? parsed.coins : 5;
-        const coins = STP_IDS[gameId] || (gameId === "custom" && customStp) ? 6 : Math.min(savedCoins, 5);
+        const coins = coinsForGame(gameId, savedCoins, customPay, customStp);
         const storedDenom = parsed.denom;
         const denom = Number.isFinite(storedDenom) && storedDenom > 0 && storedDenom <= 10000
           ? Math.max(0.01, Number(storedDenom.toFixed(2))) : fallback.denom;
@@ -4950,7 +5054,7 @@
         // no fractional 1-5 coin columns.
         const cols = isStp ? [6] : [Math.min(Math.max(appState.coins, 1), maxCoins)];
         mq.setAttribute("aria-label", isStp ? "Paytable, 6 coins" : `Paytable, ${cols[0]} coin${cols[0] === 1 ? "" : "s"}`);
-        const rfBase = Math.round(p.rf * 250 / 800);
+        const rfBase = reducedRoyalPayout(p.rf);
         const total = (v, c) => isStp ? v * 5 * c / 6 : v * c;
         const royalTotal = (c) => {
           if (isStp) return c === 6 ? p.rf * 5 : (c === 5 ? p.rf * 5 : rfBase * c);
@@ -4978,7 +5082,7 @@
       if (mp) {
         const isStp2 = isStpPt(pt);
         const mult = isStp2 ? 5 : appState.coins;
-        const rfPay = isStp2 ? p.rf * 5 : (appState.coins >= 5 ? p.rf * appState.coins : Math.round(p.rf*250/800) * appState.coins);
+        const rfPay = isStp2 ? p.rf * 5 : (appState.coins >= 5 ? p.rf : reducedRoyalPayout(p.rf)) * appState.coins;
         const prows = [["Royal Flush", rfPay, !highlightQuads], ["Straight Flush", p.sf * mult]];
         if (p.qA === p.q24 && p.q24 === p.q5K) prows.push(["4 of a Kind", p.q5K * mult, highlightQuads]);
         else prows.push(["4 Aces", p.qA * mult], ["4 2s-4s", p.q24 * mult], ["4 5s-Ks", p.q5K * mult]);
@@ -5016,6 +5120,14 @@
     }
 
     const DENOMS = [0.05, 0.10, 0.25, 0.50, 1, 2, 5, 10, 25, 100];
+    function syncCoinAvailability(locked) {
+      const maxOnly = appState.gameId === "custom" && customNeedsMaxBet(appState.customPay, appState.customStp);
+      for (const button of document.querySelectorAll("#coinBtns button")) {
+        button.disabled = locked || (maxOnly && Number(button.dataset.coins) < 5);
+      }
+      document.getElementById("customWagerNote").hidden = !maxOnly;
+    }
+
     function renderBetBar() {
       const pt = PAYTABLE_MAP[appState.gameId];
       const coinBtns = document.getElementById("coinBtns");
@@ -5070,6 +5182,7 @@
           b.classList.toggle("active", n === appState.coins);
           b.setAttribute("aria-pressed", n === appState.coins ? "true" : "false");
         }
+        syncCoinAvailability(quizWagerLocked());
       }
       const sel = document.getElementById("denomSelect");
       if (sel) sel.value = DENOMS.includes(appState.denom) ? String(appState.denom) : "custom";
@@ -5101,7 +5214,7 @@
     function setBet(coins, denom) {
       // Plain games cap at five coins. The Super Triple Play preset models
       // the fixed bonus paytable that the sixth coin activates.
-      const wager = isStpGame(appState.gameId) ? 6 : Math.min(Math.max(coins, 1), 5);
+      const wager = coinsForGame(appState.gameId, coins);
       const wagerChanged = appState.coins !== wager;
       if (wagerChanged && quizWagerLocked()) return;
       const payoutBasisChanged = wagerChanged && mistakePayoutBasis(wager) !== mistakePayoutBasis();
@@ -5226,7 +5339,7 @@
         slot.classList.toggle("close-outline", ((closeHl >> i) & 1) === 1);
         slot.classList.toggle("best-outline", isBest);
         slot.setAttribute("aria-pressed", isHeld ? "true" : "false");
-        slot.setAttribute("aria-label", `${cardName(c)}${isHeld ? " held" : ""}`);
+        slot.setAttribute("aria-label", `${cardName(c)}${isHeld ? " held" : ""}${isBest ? ", best hold" : ""}`);
 
         if (slot.dataset.cardKey !== String(c)) {
           slot.dataset.cardKey = String(c);
@@ -5431,7 +5544,7 @@
       currentEval = evaluateHand(checkerHand, appState.gameId, appState.coins, true);
       const { results, bestEv } = currentEval;
       const tiedRows = results.filter(r => bestEv - r.ev <= EPS);
-      const bestHoldTxt = tiedRows.map(r => handLabel(maskToCards(checkerHand, r.mask))).join(" / ");
+      const bestHoldTxt = bestHoldSummary(checkerHand, tiedRows);
       const explanation = holdExplanationForResult(checkerHand, results, tiedRows.length);
       renderMemoryHint(explanation, bestEv);
 
@@ -5443,6 +5556,12 @@
         inlineWhy(explanation?.summary);
       el.verdictBox.scrollTop = 0;
       syncEvPanel();
+    }
+
+    function bestHoldSummary(hand, tiedRows, primary = tiedRows[0]) {
+      const label = row => handLabel(maskToCards(hand, row.mask));
+      if (tiedRows.length > 2) return `${label(primary)} (${tiedRows.length} tied)`;
+      return tiedRows.map(label).join(" / ");
     }
 
     function refreshCheckerHand() {
@@ -5597,6 +5716,8 @@
         const custom = savedQuizCustomSchedule(paused);
         const reapplyCustom = custom && (!sameCustomSchedule(custom) ||
           paused.gameId !== appState.gameId || paused.coins !== appState.coins);
+        const zeroPayoutWager = paused.gameId === "custom" &&
+          !customWagerPays(custom?.pay ?? appState.customPay, paused.coins);
         const pausedGame = PAYTABLE_MAP[paused.gameId]?.shortLabel;
         const savedWager = pausedGame && Number.isInteger(paused.coins)
           ? ` · ${pausedGame}, ${paused.coins} ${paused.coins === 1 ? "coin" : "coins"}`
@@ -5604,10 +5725,13 @@
         const resume = document.createElement("button");
         resume.type = "button";
         resume.className = "quiz-card resume-quiz";
+        resume.disabled = zeroPayoutWager;
         resume.innerHTML = `<div><div class="quiz-card-title">Resume ${pausedTitle}</div><div class="quiz-card-sub"></div></div>`;
         const detail = resume.querySelector(".quiz-card-sub");
-        detail.textContent = "Continue from your saved hand" + savedWager +
-          (reapplyCustom ? " · Restores the saved Custom paytable and wager" : "");
+        detail.textContent = zeroPayoutWager
+          ? "This saved round has no payouts at its original wager. Choose a quiz to start a new round."
+          : "Continue from your saved hand" + savedWager +
+            (reapplyCustom ? " · Restores the saved Custom paytable and wager" : "");
         resume.addEventListener("click", () => {
           if (resumeQuizCheckpoint(paused, reapplyCustom ? custom : null)) {
             saveState();
@@ -5753,6 +5877,9 @@
       el.quizMenu.appendChild(box);
     }
     function startCrossTrainer() {
+      if ((crossKnownId === "custom" || crossTargetId === "custom") && !customWagerPays(appState.customPay, 5)) {
+        return "The Custom paytable has no payouts. Change its pays or choose another matchup.";
+      }
       if (crossPaytablesEquivalent(crossKnownId, crossTargetId)) {
         return "These paytables have the same optimal holds. Choose a different matchup.";
       }
@@ -6112,6 +6239,7 @@
     function restoreQuizCheckpoint(saved) {
       if (appState.mode !== "quiz" || saved?.version !== 1 || saved.gameId !== appState.gameId ||
           saved.coins !== appState.coins || !isValidHand(saved.hand) ||
+          (saved.gameId === "custom" && !customWagerPays(appState.customPay, saved.coins)) ||
           (saved.payoutBasis && saved.payoutBasis !== mistakePayoutBasis()) ||
           !isIndex(saved.handIndex, Number.MAX_SAFE_INTEGER - 2) || !isIndex(saved.correct, saved.handIndex + 2) ||
           !Number.isFinite(saved.evLost) || saved.evLost < 0 || !isIndex(saved.heldMask, 32) ||
@@ -6202,10 +6330,11 @@
 
     function syncQuizWagerControls(locked) {
       for (const control of document.querySelectorAll(
-        "#gameSelect, #coinBtns button, #betMaxBtn, #customPtBox :is(button, input, select)"
+        "#gameSelect, #betMaxBtn, #customPtBox :is(button, input, select)"
       )) {
         control.disabled = locked;
       }
+      syncCoinAvailability(locked);
       document.getElementById("quizWagerNote").hidden = !locked;
     }
 
@@ -7234,8 +7363,8 @@
       const { results, bestEv } = grade.evaluation;
       const userHoldTxt = handLabel(maskToCards(currentHand, heldMask));
       const tiedRows = results.filter(r => bestEv - r.ev <= EPS);
-      const bestHoldTxt = tiedRows.map(r => handLabel(maskToCards(currentHand, r.mask))).join(" / ") +
-        (tiedRows.length > 1 ? ` (${tiedRows.length} tied)` : "");
+      const bestHoldTxt = bestHoldSummary(currentHand, tiedRows, correct ? userRow : bestRow) +
+        (tiedRows.length === 2 ? " (2 tied)" : "");
       const explanation = crossExplanation(tiedRows, results) ||
         holdExplanationForResult(currentHand, results, tiedRows.length, userRow);
       const memoryHint = renderMemoryHint(explanation, bestEv);
@@ -7523,7 +7652,7 @@
         el.customPtSavedMsg.textContent = "Not saved: royal must be the top pay.";
         return;
       }
-      if (!pendingCustomStp && Math.round(newPay.rf * 250 / 800) < Math.max(newPay.sf, newPay.qA, newPay.q24, newPay.q5K)) {
+      if (!pendingCustomStp && reducedRoyalPayout(newPay.rf) < Math.max(newPay.sf, newPay.qA, newPay.q24, newPay.q5K)) {
         el.customPtSavedMsg.textContent = "Not saved: the reduced royal payout at 1–4 coins must also be the top pay.";
         return;
       }
@@ -7539,10 +7668,11 @@
         appState.customStp = revised.stp;
         syncCustomPaytable(revised.pay, revised.stp);
         appState.gameId = "custom";
-        if (revised.stp) appState.coins = 6;
-        else if (appState.coins > 5) appState.coins = 5;
+        appState.coins = coinsForGame(appState.gameId, appState.coins);
         refreshAfterPaytableChange();
-        el.customPtSavedMsg.textContent = "Paytable applied.";
+        el.customPtSavedMsg.textContent = customNeedsMaxBet(revised.pay, revised.stp)
+          ? "Paytable applied at 5 coins. This schedule only pays at that wager."
+          : "Paytable applied.";
       };
       if (customEditWouldStrandQuiz(appState.quizCheckpoint, revised)) {
         el.customPtSavedMsg.textContent = "Applying these pays will discard your older saved quiz. Confirm to apply.";
@@ -7611,6 +7741,17 @@
     el.settingsCloseBtn.addEventListener("click", () => setSettingsOpen(false));
     settingsBackdrop.addEventListener("click", () => setSettingsOpen(false));
 
+    const singleKeyShortcutsSetting = document.getElementById("singleKeyShortcuts");
+    singleKeyShortcutsSetting.checked = trainerInputPreferences.singleKeyShortcuts;
+    singleKeyShortcutsSetting.addEventListener("change", () => {
+      trainerInputPreferences.singleKeyShortcuts = singleKeyShortcutsSetting.checked;
+    });
+    const browserZoomSetting = document.getElementById("browserZoom");
+    browserZoomSetting.checked = trainerInputPreferences.browserZoom;
+    browserZoomSetting.addEventListener("change", () => {
+      trainerInputPreferences.browserZoom = browserZoomSetting.checked;
+    });
+
     function wrapOverlayFocus(e, panel) {
       const focusable = Array.from(panel.querySelectorAll("button, select, input, summary, [tabindex]")).filter(control => {
         const closedDetails = control.closest("details:not([open])");
@@ -7632,8 +7773,7 @@
       }
       cancelArmedConfirm();
       appState.gameId = el.gameSelect.value;
-      if (isStpGame(appState.gameId)) appState.coins = 6;
-      else if (appState.coins === 6) appState.coins = 5;
+      appState.coins = coinsForGame(appState.gameId, appState.coins);
       refreshAfterPaytableChange();
     });
 
@@ -7773,7 +7913,7 @@
       }
       if (paysPanelVisible()) {
         if (e.key === "Tab") wrapOverlayFocus(e, el.evPanel);
-        if (!e.repeat && e.key.toLowerCase() === "e") toggleEvPanel();
+        if (trainerInputPreferences.singleKeyShortcuts && !e.repeat && e.key.toLowerCase() === "e") toggleEvPanel();
         return;
       }
       const review = reviewPanels.find(panel => panel.open);
@@ -7784,19 +7924,22 @@
       if (e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
       const quizNoHand = appState.mode === "quiz" && quizView !== "run";
       if (quizNoHand) return;
-      if (e.key >= "1" && e.key <= "5") {
-        if (!e.repeat) toggleCardHold(Number(e.key) - 1);
-      } else if (e.key === " " || e.key === "Enter") {
+      if (e.key === " " || e.key === "Enter") {
         if (appState.mode === "checker") return;
         if (e.repeat) { e.preventDefault(); return; }
         const t = e.target;
         if (t && (t.tagName === "BUTTON" || t.closest && t.closest(".card-slot, button"))) return;
         e.preventDefault();
         activateHandAction();
-      } else if (e.key === "e" || e.key === "E") {
-        if (!e.repeat) toggleEvPanel();
-      } else if (e.key === "b" || e.key === "B") {
-        if (!e.repeat && !quizWagerLocked() && !isStpGame(appState.gameId)) setBet(appState.coins % 5 + 1, appState.denom);
+      } else if (trainerInputPreferences.singleKeyShortcuts && !e.repeat) {
+        const key = e.key.toLowerCase();
+        if (key >= "1" && key <= "5") {
+          toggleCardHold(Number(key) - 1);
+        } else if (key === "e") {
+          toggleEvPanel();
+        } else if (key === "b" && !quizWagerLocked() && !isStpGame(appState.gameId)) {
+          setBet(appState.coins % 5 + 1, appState.denom);
+        }
       }
     });
 

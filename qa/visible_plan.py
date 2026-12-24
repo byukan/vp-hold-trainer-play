@@ -52,10 +52,12 @@ DETAIL_CASES = [
     (430, 932, "Inline EV and explanation above cards", "inline_review_above_hand"),
     (320, 488, "Enlarged practice progress and wager", "large_text_progress"),
     (320, 488, "Enlarged text shows whole grade and Why", "enlarged_grade_review"),
+    (320, 488, "Text spacing preserves Replay and review content", "text_spacing_review"),
     (390, 844, "Empty Replay actions", "replay_empty"),
     (320, 488, "Populated Replay, chart, retests and isolated progress", "populated_replay"),
 ]
 LANDSCAPE_DETAILS = [
+    (480, 280, "Text spacing preserves verdict and review content", "text_spacing_review"),
     (653, 280, "Landscape inline Why and EV visible", "landscape_inline_review"),
     (459, 280, "Compact landscape first-fold Draw, Why and wager", "compact_landscape_review"),
     (480, 280, "Compact landscape first-fold Draw, Why and wager", "compact_landscape_review"),

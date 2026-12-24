@@ -9,7 +9,12 @@ from zipfile import ZipFile
 import visible_plan as plan
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
-PREVIOUS_ANDROID_SHA256 = "d8c29db5e5fe2ec4d759e688d9ddd0e0867c361d1c17839614b00bb622cba721"
+PREVIOUS_ANDROID_SHA256 = "fe5309004f5acdadba1739eaa8ec5ce9d33192d2854f43c3655f86dbae7a8909"
+AXE_TAGS = {"wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"}
+ACCESSIBILITY_STATES = (
+    "trainer-ready", "trainer-graded", "why-review", "ev-chart", "settings", "settings-zoom-enabled",
+    "custom-paytable-settings", "quiz-selector", "quiz-hand", "checker-deck",
+)
 
 
 def require(condition: bool, message: str) -> None:
@@ -43,6 +48,36 @@ def verify_browser_results(html: bytes, report: Path) -> None:
             "The browser report must include every planned Chromium and WebKit case exactly once.")
 
 
+def verify_accessibility_results(html: bytes, path: Path) -> None:
+    report = json.loads(path.read_text())
+    tags = report.get("tags", [])
+    require(report.get("htmlSha256") == sha256(html).hexdigest() and isinstance(tags, list) and set(tags) == AXE_TAGS,
+            "The accessibility audit must use the exact release HTML and its full ruleset.")
+    checks = report.get("checks", [])
+    expected = {(engine, width, height, state) for engine in ("chromium", "webkit")
+                for width, height in ((320, 488), (390, 844)) for state in ACCESSIBILITY_STATES}
+    require(isinstance(checks, list) and len(checks) == len(expected) and
+            all(isinstance(row, dict) for row in checks) and
+            {(row.get("engine"), row.get("width"), row.get("height"), row.get("state")) for row in checks} == expected,
+            "Accessibility evidence must include every engine, viewport, and app state exactly once.")
+    permitted = 0
+    for row in checks:
+        violations = row.get("violations")
+        require(bool(row.get("version")) and type(row.get("automatedPasses")) is int and row["automatedPasses"] > 0 and
+                isinstance(row.get("needsManualReview"), list) and isinstance(violations, list),
+                "Every accessibility scan must record browser identity, passes, and raw findings.")
+        if row["state"] == "settings-zoom-enabled":
+            require(not violations, "Every zoom-enabled scan must pass without axe violations.")
+        else:
+            require(all(isinstance(finding, dict) and finding.get("rule") == "meta-viewport" for finding in violations),
+                    "The default zoom policy may retain only the documented meta-viewport finding.")
+            permitted += len(violations)
+    evaluation = report.get("evaluation", {})
+    require(evaluation.get("allowDefaultZoomLock") is True and evaluation.get("cleanZoomEnabledStates") is True and
+            evaluation.get("retainedDefaultZoomFindings") == permitted and evaluation.get("blockingFindings") == 0,
+            "The accessibility policy must account for the retained default findings and clean zoom opt-in checks.")
+
+
 def main() -> None:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
@@ -56,6 +91,8 @@ def main() -> None:
     parser.add_argument("--native-review-results", type=Path, required=True)
     parser.add_argument("--native-enlarged-results", type=Path, required=True)
     parser.add_argument("--native-quiz-start-results", type=Path, required=True)
+    parser.add_argument("--native-a11y-preferences-results", type=Path, required=True)
+    parser.add_argument("--accessibility-results", type=Path, required=True)
     args = parser.parse_args()
 
     html = args.tested_html.read_bytes()
@@ -64,6 +101,7 @@ def main() -> None:
                 "The APK does not contain the HTML tested in the browser suite.")
 
     verify_browser_results(html, args.browser_results)
+    verify_accessibility_results(html, args.accessibility_results)
 
     native = json.loads(args.native_results.read_text())
     apk_sha = sha256(args.apk.read_bytes()).hexdigest()
@@ -91,7 +129,7 @@ def main() -> None:
             "A rapid repeat tap must leave the same hand graded once.")
     require(native.get("apkBeforeSha256") == PREVIOUS_ANDROID_SHA256 and
             native.get("savedPracticeBytesPreserved") is True and native.get("oldGradeAndStatsReopened") is True,
-            "Updating the published 1.8.11 Android app in place must preserve its practice.")
+            "Updating the published 1.8.12 Android app in place must preserve its practice.")
     require(native.get("twoFingerHoldsPreserved") is True and native.get("whyModalAndAndroidBack") is True,
             "The signed APK must preserve simultaneous Hold taps and return to the same hand with Android Back.")
     edges = json.loads(args.edge_results.read_text())
@@ -142,6 +180,14 @@ def main() -> None:
             quiz_start.get("resumeRestoredSavedRound") is True and
             quiz_start.get("newQuizStartedOnFirstTap") is True and quiz_start.get("replacePromptShown") is False,
             "The exact signed APK must resume saved Quiz practice and start a selected Quiz on the first tap.")
+    preferences = json.loads(args.native_a11y_preferences_results.read_text())
+    require(apk_sha == preferences.get("apkAfterSha256") and bool(preferences.get("webview")) and
+            type(preferences.get("apiLevel")) is int and preferences.get("apiLevel") >= 24 and
+            all(preferences.get(key) is True for key in (
+                "defaultSingleKeyShortcutsOn", "numbersToggleAllFiveHolds", "eOpensValues", "bChangesOrdinaryBet",
+                "optOutPersistsOffline", "singleKeysInertWhileOff", "focusedHoldAndDrawWorkWhileOff",
+                "androidBrowserZoomHidden",
+            )), "The exact signed APK must pass keyboard defaults, persistent opt-out, focused play, and Android zoom checks.")
     print("Android release gate passed for the exact signed APK.")
 
 
