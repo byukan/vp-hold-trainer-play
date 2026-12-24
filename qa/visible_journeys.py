@@ -844,6 +844,55 @@ def deck_art_portrait(page: Page, evidence: Path) -> None:
     page.screenshot(path=evidence / "deck-graded.png")
 
 
+def wider_portrait_cards(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
+    slots = card_buttons(page)
+    faces = slots.locator(".card-face")
+    expect(faces).to_have_count(5)
+    viewport = page.viewport_size
+    assert viewport is not None
+    width, height = viewport["width"], viewport["height"]
+    draw = page.get_by_role("button", name="DRAW", exact=True)
+    action_box = draw.bounding_box()
+    boxes = [face.bounding_box() for face in faces.all()]
+    assert all(box is not None for box in boxes)
+    assert all(box["y"] >= 0 and box["y"] + box["height"] <= height for box in boxes)
+    assert boxes[0]["x"] <= 4 and boxes[-1]["x"] + boxes[-1]["width"] >= width - 4
+    assert all(box["width"] >= (width - 28) / 5 for box in boxes)
+    gaps = [right["x"] - left["x"] - left["width"] for left, right in zip(boxes, boxes[1:])]
+    assert all(4.95 <= gap <= 5.05 for gap in gaps), gaps
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    art_widths = faces.locator("img").evaluate_all("images => images.map(image => image.getBoundingClientRect().width)")
+    assert all(art >= box["width"] - 2.1 for art, box in zip(art_widths, boxes))
+    page.screenshot(path=evidence / "wider-cards-ready.png")
+
+    # A gutter stays inactive. Both ends of each wider face hit only that card.
+    y = boxes[0]["y"] + boxes[0]["height"] / 2
+    for i, box in enumerate(boxes[:-1]):
+        page.touchscreen.tap(box["x"] + box["width"] + gaps[i] / 2, y)
+    expect(page.locator("#cardsGrid .held")).to_have_count(0)
+    for index, box in enumerate(boxes):
+        page.touchscreen.tap(box["x"] + 2, y)
+        expect(slots.nth(index)).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#cardsGrid .held")).to_have_count(index + 1)
+    page.screenshot(path=evidence / "wider-cards-held.png")
+    for index, box in enumerate(boxes):
+        page.touchscreen.tap(box["x"] + box["width"] - 2, y)
+        expect(slots.nth(index)).to_have_attribute("aria-pressed", "false")
+        expect(page.locator("#cardsGrid .held")).to_have_count(4 - index)
+
+    page.touchscreen.tap(boxes[0]["x"] + 2, y)
+    viewport_tap(page, draw, minimum_height=56)
+    deal = page.get_by_role("button", name="DEAL", exact=True)
+    expect(deal).to_be_in_viewport(ratio=1)
+    expect(slots.first).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#cardsGrid .held")).to_have_count(1)
+    inline_feedback_above_cards(page)
+    assert deal.bounding_box() == action_box
+    assert [face.bounding_box() for face in faces.all()] == boxes, "The wider faces moved when grading"
+    page.screenshot(path=evidence / "wider-cards-graded.png")
+
+
 def trainer_hint(page: Page, evidence: Path, denomination: float) -> None:
     restore_deal(page, ["Ad", "3s", "Kh", "2s", "Tc"], 1, denomination)
     expect(page.get_by_role("button", name="Ace of diamonds held")).to_be_visible()

@@ -18,6 +18,9 @@ HINT_CASES = [(320, 488, denom) for denom in (1, 25, 100, 10000)]
 LANDSCAPE_HINT_CASES = [(568, 320, 1)]
 
 DETAIL_CASES = [
+    (320, 488, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
+    (390, 844, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
+    (430, 932, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
     (320, 488, "Deck artwork and portrait play", "deck_art_portrait"),
     (390, 844, "Deck artwork and portrait play", "deck_art_portrait"),
     (320, 488, "Cabinet theme and stable portrait play", "cabinet_portrait"),
@@ -27,6 +30,9 @@ DETAIL_CASES = [
     (320, 488, "Cross Trainer inline Why and review", "cross_trainer_review"),
     (601, 760, "Cross Trainer inline Why and review", "cross_trainer_review"),
     (320, 440, "Very short paired grade keeps Why and controls visible", "compact_pair_review"),
+    (320, 480, "Paired quiz keeps feedback at the card-width transition", "compact_pair_review"),
+    (390, 494, "Short wide paired quiz keeps feedback and separate cards", "compact_pair_review"),
+    (430, 494, "Short wide paired quiz keeps feedback and separate cards", "compact_pair_review"),
     (320, 488, "Large wager inline Why and EV above cards", "large_wager_inline_review"),
     (320, 488, "Three to a royal explanation after reload", "royal_hint"),
     (1280, 900, "Three to a royal explanation after reload", "royal_hint"),

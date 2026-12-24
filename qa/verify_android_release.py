@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import visible_plan as plan
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
-PREVIOUS_ANDROID_SHA256 = "fe5309004f5acdadba1739eaa8ec5ce9d33192d2854f43c3655f86dbae7a8909"
+PREVIOUS_ANDROID_SHA256 = "684e58a6f0c8b851f7bd0de30ed3bae1724e97706e42ea08fdf42ce9eb39a9d9"
 AXE_TAGS = {"wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"}
 ACCESSIBILITY_STATES = (
     "trainer-ready", "trainer-graded", "why-review", "ev-chart", "settings", "settings-zoom-enabled",
@@ -129,7 +129,7 @@ def main() -> None:
             "A rapid repeat tap must leave the same hand graded once.")
     require(native.get("apkBeforeSha256") == PREVIOUS_ANDROID_SHA256 and
             native.get("savedPracticeBytesPreserved") is True and native.get("oldGradeAndStatsReopened") is True,
-            "Updating the published 1.8.12 Android app in place must preserve its practice.")
+            "Updating the published 1.8.13 Android app in place must preserve its practice.")
     require(native.get("twoFingerHoldsPreserved") is True and native.get("whyModalAndAndroidBack") is True,
             "The signed APK must preserve simultaneous Hold taps and return to the same hand with Android Back.")
     edges = json.loads(args.edge_results.read_text())

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.13" />
+  <meta name="vp-trainer-version" content="1.8.14" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -2249,6 +2249,18 @@
         --app-top: calc(env(safe-area-inset-top, 0px) + clamp(18px, 3svh, 32px));
         --draw-height: clamp(56px, 11svh, 92px);
       }
+      body:is(.hand-in-play, .checker-mode) .table-area {
+        /* Keep only the cabinet edge and the device safe area beside the playable cards. */
+        margin-inline-start: calc(max(1px, env(safe-area-inset-left, 0px)) - max(10px, env(safe-area-inset-left, 0px)));
+        margin-inline-end: calc(max(1px, env(safe-area-inset-right, 0px)) - max(10px, env(safe-area-inset-right, 0px)));
+        padding-inline: 0;
+      }
+      body:is(.hand-in-play, .checker-mode) .cards-grid { gap: 5px; }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .cards-grid {
+        /* Quiz progress and feedback share the portrait height with the hand. */
+        width: min(100%, max(250px, calc(145svh - 388px)));
+        margin-inline: auto;
+      }
       #evPanel.open {
         inset: auto 0 0;
         transform: none;
@@ -2434,8 +2446,10 @@
         height: max(100svh, 440px);
       }
       body.hand-in-play:not(.system-large-text) .table-area { padding-block: 28px 7px; }
+    }
+    @media (max-height: 488px) and (orientation: portrait) {
       body.hand-in-play:not(.system-large-text) .cards-grid {
-        width: min(100%, clamp(246px, calc(145svh - 392px), 298px));
+        width: min(100%, clamp(250px, calc(145svh - 388px), 318px));
         margin-inline: auto;
       }
     }
