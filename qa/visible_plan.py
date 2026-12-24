@@ -18,6 +18,8 @@ HINT_CASES = [(320, 488, denom) for denom in (1, 25, 100, 10000)]
 LANDSCAPE_HINT_CASES = [(568, 320, 1)]
 
 DETAIL_CASES = [
+    (320, 488, "Deck artwork and portrait play", "deck_art_portrait"),
+    (390, 844, "Deck artwork and portrait play", "deck_art_portrait"),
     (320, 488, "Cabinet theme and stable portrait play", "cabinet_portrait"),
     (390, 844, "Cabinet theme and stable portrait play", "cabinet_portrait"),
     (320, 488, "Ordinary Quiz inline Why and review", "ordinary_quiz_review"),

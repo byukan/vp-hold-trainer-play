@@ -747,6 +747,62 @@ def cabinet_portrait(page: Page, evidence: Path) -> None:
     page.screenshot(path=evidence / "cabinet-graded.png")
 
 
+def deck_art_portrait(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["Jd", "Qh", "Kc", "As", "5c"], 0)
+    cards = page.locator("#cardsGrid .card-slot")
+    names = ["Jack of diamonds", "Queen of hearts", "King of clubs", "Ace of spades", "5 of clubs"]
+    for card, name in zip(cards.all(), names, strict=True):
+        expect(card).to_have_accessible_name(name)
+        expect(card).to_be_in_viewport(ratio=1)
+
+    page.wait_for_function("""() => {
+      const images = [...document.querySelectorAll('#cardsGrid .card-img')];
+      return images.length === 5 && images.every(image =>
+        image.complete && image.naturalWidth === 240 && image.naturalHeight === 349);
+    }""")
+    artwork = cards.evaluate_all("""cards => cards.map((card, index) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 240;
+      canvas.height = 349;
+      const ctx = canvas.getContext("2d", {willReadFrequently: true});
+      ctx.drawImage(card.querySelector(".card-img"), 0, 0);
+      const suitColor = index < 2 ? [201, 24, 19] : [8, 8, 9];
+      const portraitGold = index === 3 ? [249, 206, 56] : [255, 209, 59];
+      function countColor(x, y, width, height, [r, g, b]) {
+        const pixels = ctx.getImageData(x, y, width, height).data;
+        let count = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] === r && pixels[i + 1] === g && pixels[i + 2] === b) count++;
+        }
+        return count;
+      }
+      return {
+        corner: countColor(12, 12, 64, 76, suitColor),
+        pip: countColor(36, 180, 175, 159, suitColor),
+        gold: countColor(94, 14, 134, 160, portraitGold)
+      };
+    })""")
+    assert all(card["corner"] > 900 and card["pip"] > 6000 for card in artwork), artwork
+    assert all(card["gold"] > 25 for card in artwork[:4]) and artwork[4]["gold"] == 0, artwork
+    action = page.locator("#checkBtn")
+    hand = hand_position(page)
+    action_box = action.bounding_box()
+    page.screenshot(path=evidence / "deck-ready.png")
+
+    viewport_tap(page, cards.nth(3))
+    expect(page.get_by_role("button", name="Ace of spades held")).to_be_in_viewport(ratio=1)
+    expect(page.locator("#cardsGrid .held")).to_have_count(1)
+    page.screenshot(path=evidence / "deck-held.png")
+    viewport_tap(page, action, minimum_height=56)
+    expect(action).to_have_text("DEAL")
+    inline_feedback_above_cards(page)
+    grade = hand_position(page)
+    assert grade["pageScroll"] == hand["pageScroll"]
+    assert [card[2:] for card in grade["cards"]] == [card[2:] for card in hand["cards"]]
+    assert action_box == action.bounding_box(), "The deck artwork moved Draw while grading"
+    page.screenshot(path=evidence / "deck-graded.png")
+
+
 def trainer_hint(page: Page, evidence: Path, denomination: float) -> None:
     restore_deal(page, ["Ad", "3s", "Kh", "2s", "Tc"], 1, denomination)
     expect(page.get_by_role("button", name="Ace of diamonds held")).to_be_visible()
