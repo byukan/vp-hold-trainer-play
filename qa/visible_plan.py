@@ -28,6 +28,12 @@ SELECTION_PARITY_REGRESSION_CASES = [
     (390, 844, "Two touches on the same card each take effect", "same_card_contacts"),
 ]
 
+RAPID_DEAL_REGRESSION_CASES = [
+    (390, 844, "A fresh touch deals immediately after Draw", "rapid_deal_touch"),
+    (1280, 900, "A fresh mouse click deals immediately after Draw", "rapid_deal_mouse"),
+    (1280, 900, "A fresh key press deals immediately after Draw", "rapid_deal_keyboard"),
+]
+
 DETAIL_CASES = [
     (320, 488, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
     (390, 844, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
@@ -61,6 +67,10 @@ DETAIL_CASES = [
     (320, 488, "Checker keeps keyboard focus visible", "checker_keyboard_focus"),
     (320, 488, "Compact incorrect hold correction and badges", "compact_correction"),
     (320, 488, "Rapid Deal and first-tap Draw with and without holds", "first_tap_draw"),
+    *RAPID_DEAL_REGRESSION_CASES,
+    (390, 844, "A stale Draw contact cannot deal", "stale_draw_contact"),
+    (1280, 900, "Held or stale keys cannot deal", "stale_draw_key"),
+    (390, 844, "A fast quiz deal advances once and resumes the next hand", "rapid_quiz_deal"),
     (390, 844, "Edge taps on Hold and Draw", "edge_taps"),
     (390, 844, "Overlapping Hold and Draw grade committed card", "overlapping_hold_draw"),
     (320, 488, "Hold registers on contact before Draw or release", "hold_on_contact"),

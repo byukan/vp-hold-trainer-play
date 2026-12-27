@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.17" />
+  <meta name="vp-trainer-version" content="1.8.18" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -7507,56 +7507,92 @@
     // =========================================================================
     // 9. EVENT LISTENERS
     // =========================================================================
-    const REVIEW_TAP_GUARD_MS = 250;
-    let lastGradedAction = null;
-
     function activateHandAction() {
-      if (el.checkBtn.disabled) return;
-      const now = performance.now();
-      // Protect the just-graded result from a repeat tap. A new Draw is ready immediately.
-      if (checked && lastGradedAction?.hand === currentHand && now < lastGradedAction.until) return;
-      const grading = !checked;
-      handleCheckOrNext();
-      if (grading && checked) lastGradedAction = { hand: currentHand, until: now + REVIEW_TAP_GUARD_MS };
+      if (!el.checkBtn.disabled) handleCheckOrNext();
     }
 
-    let handActionTouch = null;
-    let suppressHandActionClick = false;
-    el.checkBtn.addEventListener("pointerdown", event => {
-      if (event.button !== 0) return;
-      // A second thumb can touch Draw while the first is finishing a Hold.
-      if (event.pointerType === "touch") {
-        if (handActionTouch || el.checkBtn.disabled) return;
-        handActionTouch = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false,
-                            hand: currentHand, checked };
-      } else if (!event.isPrimary) return;
-      suppressHandActionClick = false;
-    });
-    el.checkBtn.addEventListener("pointermove", event => {
-      if (handActionTouch?.id === event.pointerId && crossedTapSlop(handActionTouch, event)) {
-        handActionTouch.moved = true;
-      }
-    });
-    for (const type of ["pointerup", "pointercancel"]) {
-      el.checkBtn.addEventListener(type, event => {
-        if (handActionTouch?.id !== event.pointerId) return;
-        const start = handActionTouch;
-        handActionTouch = null;
-        suppressHandActionClick = true;
-        if (type === "pointerup" && !start.moved && !crossedTapSlop(start, event) &&
-            currentHand === start.hand && checked === start.checked &&
-            (el.checkBtn.contains(document.elementFromPoint(event.clientX, event.clientY)) ||
-             touchEndsNear(el.checkBtn, event))) {
-          activateHandAction();
-        }
-      });
+    function isCurrentHandAction(start) {
+      return start.hand === currentHand && start.checked === checked;
     }
-    el.checkBtn.addEventListener("click", event => {
-      if (event.detail !== 0 && suppressHandActionClick) {
-        suppressHandActionClick = false;
+
+    let handActionPointer = null;
+    let mouseHandActionFallback = null;
+    function beginHandActionPointer(event) {
+      // A second thumb can touch Draw while the first is finishing a Hold.
+      const touch = event.pointerType === "touch";
+      if (event.button !== 0 || el.checkBtn.disabled || handActionPointer || (!touch && !event.isPrimary)) return;
+      mouseHandActionFallback = null;
+      handActionPointer = { id: event.pointerId, x: event.clientX, y: event.clientY,
+                            touch, moved: false, hand: currentHand, checked };
+      if (event.isTrusted) el.checkBtn.setPointerCapture?.(event.pointerId);
+    }
+    el.checkBtn.addEventListener("pointerdown", beginHandActionPointer);
+    el.checkBtn.addEventListener("pointermove", event => {
+      // Other held mouse buttons turn a primary press or release into a move.
+      const primaryMouseChange = event.pointerType === "mouse" && event.button === 0;
+      if (primaryMouseChange && (event.buttons & 1) !== 0 && (event.buttons & ~1) !== 0) {
+        beginHandActionPointer(event);
         return;
       }
-      activateHandAction();
+      const start = handActionPointer;
+      if (start?.id !== event.pointerId) return;
+      if (start.touch && crossedTapSlop(start, event)) {
+        start.moved = true;
+      } else if (primaryMouseChange && (event.buttons & 1) === 0) {
+        finishHandActionPointer(event);
+      }
+    });
+    function finishHandActionPointer(event) {
+      const start = handActionPointer;
+      if (start?.id !== event.pointerId) return;
+      handActionPointer = null;
+      // A chorded mouse press can end with a different button.
+      if (!start.touch && event.button !== 0) return;
+      // Only a press started in this phase can release on its action.
+      if (!isCurrentHandAction(start)) return;
+      if (start.touch && (start.moved || crossedTapSlop(start, event))) return;
+      const hit = document.elementFromPoint(event.clientX, event.clientY);
+      if (el.checkBtn.contains(hit) || (start.touch && touchEndsNear(el.checkBtn, event))) activateHandAction();
+    }
+    el.checkBtn.addEventListener("pointerup", finishHandActionPointer);
+    for (const type of ["pointercancel", "lostpointercapture"]) {
+      el.checkBtn.addEventListener(type, event => {
+        if (handActionPointer?.id === event.pointerId) handActionPointer = null;
+      });
+    }
+    el.checkBtn.addEventListener("mousedown", event => {
+      if (event.button !== 0) return;
+      mouseHandActionFallback = null;
+      if (!event.isTrusted || el.checkBtn.disabled || handActionPointer ||
+          event.sourceCapabilities?.firesTouchEvents) return;
+      mouseHandActionFallback = { hand: currentHand, checked, released: false };
+    });
+    el.checkBtn.addEventListener("mouseup", event => {
+      if (event.isTrusted && event.button === 0 && mouseHandActionFallback &&
+          isCurrentHandAction(mouseHandActionFallback)) mouseHandActionFallback.released = true;
+    });
+    el.checkBtn.addEventListener("click", event => {
+      const mouse = mouseHandActionFallback;
+      mouseHandActionFallback = null;
+      // Keyboard, assistive technology, and the button API activate directly.
+      const buttonActivation = event.detail === 0 && !event.pointerType;
+      // Firefox may deliver a mouse-only sequence with no prior PointerEvent.
+      const mouseOnly = event.isTrusted && event.detail > 0 && event.button === 0 &&
+        event.pointerType === "mouse" && event.pointerId === 0 && !event.sourceCapabilities?.firesTouchEvents;
+      if (buttonActivation || (mouseOnly && mouse?.released && isCurrentHandAction(mouse))) activateHandAction();
+    });
+
+    let handActionSpace = null;
+    el.checkBtn.addEventListener("keydown", event => {
+      if (event.key === " " && !event.repeat) handActionSpace = { hand: currentHand, checked };
+    });
+    el.checkBtn.addEventListener("keyup", event => {
+      if (event.key !== " ") return;
+      if (handActionSpace && !isCurrentHandAction(handActionSpace)) event.preventDefault();
+      handActionSpace = null;
+    });
+    el.checkBtn.addEventListener("blur", () => {
+      handActionSpace = null;
     });
     const reviewPanels = [el.holdExplanation, el.pairReview];
     let reviewReturnFocus = null;

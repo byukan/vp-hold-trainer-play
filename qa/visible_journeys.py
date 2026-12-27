@@ -10,6 +10,7 @@ from hashlib import sha256
 import json
 import re
 from pathlib import Path
+from time import monotonic
 from typing import Callable, Iterator, TypedDict
 
 from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
@@ -138,18 +139,72 @@ def compact_correction(page: Page, evidence: Path) -> None:
     page.screenshot(path=evidence / "compact-correction.png")
 
 
-def first_tap_draw(page: Page, evidence: Path) -> None:
+def freeze_hand_clock(page: Page) -> None:
     start = datetime(2026, 1, 1, tzinfo=timezone.utc)
     page.clock.install(time=start)
     page.clock.pause_at(start + timedelta(minutes=1))
     page.reload()
+
+
+def rapid_deal_cycle(page: Page, action: Locator, activate: Callable[[], None]) -> dict:
+    cards = card_buttons(page)
+    before = cards.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)")
+    assert len(before) == 5
+    assert action.inner_text() == "DRAW"
+    activate()
+    assert action.inner_text() == "DEAL", "Draw must leave its result visible for the rest of the contact."
+    assert cards.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)") == before
+    result_visible_at = monotonic()
+    application_time = page.evaluate("performance.now()")
+    activate()
+    elapsed = (monotonic() - result_visible_at) * 1000
+    assert page.evaluate("performance.now()") == application_time, "App time advanced between Draw and Deal."
+    return {
+        "after_fresh_press": action.inner_text(),
+        "new_hand": cards.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)") != before,
+        "elapsed_since_visible_deal_ms": round(elapsed, 1),
+    }
+
+
+def rapid_deal_sequence(page: Page, evidence: Path, mode: str) -> None:
+    freeze_hand_clock(page)
+    action = page.locator("#checkBtn")
+    activate = {
+        "touch": lambda: viewport_tap(page, action, minimum_height=44),
+        "mouse": action.click,
+        "keyboard": lambda: action.press("Space"),
+    }[mode]
+    observations = []
+    for _ in range(3):
+        observations.append(rapid_deal_cycle(page, action, activate))
+        (evidence / "activation-timing.json").write_text(json.dumps(observations, indent=2) + "\n")
+        assert observations[-1]["after_fresh_press"] == "DRAW", "Fresh activation left the completed hand on DEAL."
+        assert observations[-1]["new_hand"], "Fresh DEAL kept the previous hand."
+        assert_held_cards(card_buttons(page), [])
+    assert_saved_hold(page, 0, checked=False, grades=3)
+    expect(action).to_be_in_viewport(ratio=1)
+    page.screenshot(path=evidence / "three-rapid-deals.png")
+
+
+def rapid_deal_touch(page: Page, evidence: Path) -> None:
+    rapid_deal_sequence(page, evidence, "touch")
+
+
+def rapid_deal_mouse(page: Page, evidence: Path) -> None:
+    rapid_deal_sequence(page, evidence, "mouse")
+
+
+def rapid_deal_keyboard(page: Page, evidence: Path) -> None:
+    rapid_deal_sequence(page, evidence, "keyboard")
+
+
+def first_tap_draw(page: Page, evidence: Path) -> None:
+    freeze_hand_clock(page)
     draw = page.get_by_role("button", name="DRAW", exact=True)
     deal = page.get_by_role("button", name="DEAL", exact=True)
     viewport_tap(page, draw, minimum_height=44)
-    viewport_tap(page, deal, minimum_height=44)
     expect(deal).to_be_in_viewport(ratio=1)
 
-    page.clock.run_for(300)  # Leave the result visible before deliberately starting a new hand.
     viewport_tap(page, deal, minimum_height=44)
     expect(draw).to_be_in_viewport(ratio=1)
     card = card_buttons(page).first
@@ -159,7 +214,6 @@ def first_tap_draw(page: Page, evidence: Path) -> None:
     expect(deal).to_be_in_viewport(ratio=1)
     expect(card).to_have_attribute("aria-pressed", "true")
 
-    page.clock.run_for(300)
     viewport_tap(page, deal, minimum_height=44)
     expect(draw).to_be_in_viewport(ratio=1)
     viewport_tap(page, draw, minimum_height=44)
@@ -271,6 +325,48 @@ def contact_on(control: Locator, contact_id: int, *, left_edge: bool = False) ->
                       "y": box["y"] + box["height"] / 2}
     assert control.evaluate("(node, p) => node.contains(document.elementFromPoint(p.x, p.y))", point), point
     return point
+
+
+def stale_draw_contact(page: Page, evidence: Path) -> None:
+    freeze_hand_clock(page)
+    action = page.locator("#checkBtn")
+    first = contact_on(action, 0)
+    second = contact_on(action, 1, left_edge=True)
+    cards = card_buttons(page)
+    before = cards.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)")
+    with card_contacts(page) as send:
+        send("touchStart", [first])
+        send("touchStart", [first, second])
+        send("touchEnd", [first])
+        expect(action).to_have_text("DEAL")
+        send("touchEnd", [])
+    assert action.inner_text() == "DEAL", "A contact that began on Draw dealt a new hand."
+    assert cards.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)") == before
+    assert_saved_hold(page, 0, checked=True, grades=1)
+    page.screenshot(path=evidence / "stale-contact-kept-grade.png")
+    viewport_tap(page, action, minimum_height=44)
+    expect(action).to_have_text("DRAW")
+    assert_saved_hold(page, 0, checked=False, grades=1)
+
+
+def stale_draw_key(page: Page, evidence: Path) -> None:
+    freeze_hand_clock(page)
+    action = page.locator("#checkBtn")
+    action.focus()
+    page.keyboard.down("Space")
+    expect(action).to_have_text("DRAW")
+    action.click()
+    expect(action).to_have_text("DEAL")
+    page.keyboard.up("Space")
+    assert action.inner_text() == "DEAL", "A Space press begun on Draw dealt a new hand after a mouse grade."
+    page.screenshot(path=evidence / "stale-key-kept-grade.png")
+    action.evaluate("button => button.blur()")
+    page.keyboard.down("Space")
+    expect(action).to_have_text("DRAW")
+    page.keyboard.down("Space")  # Playwright sets repeat on a second keydown without a keyup.
+    page.keyboard.up("Space")
+    assert action.inner_text() == "DRAW", "Holding Space graded the newly dealt hand."
+    assert_saved_hold(page, 0, checked=False, grades=1)
 
 
 def dispatch_webkit_contacts(page: Page) -> Callable[[str, list[Contact]], None]:
@@ -764,6 +860,30 @@ def quiz_entry(page: Page, evidence: Path, name: str, action: str) -> None:
     expect(page.get_by_role("button", name=action, exact=True)).to_be_in_viewport(ratio=1)
 
 
+def rapid_quiz_deal(page: Page, evidence: Path) -> None:
+    freeze_hand_clock(page)
+    quiz_entry(page, evidence, "Middle Holds", "DRAW")
+    action = page.locator("#checkBtn")
+    progress = page.locator("#quizRunMeta")
+    board = card_buttons(page)
+    expect(progress).to_have_text(re.compile(r"^1/"))
+    before = board.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)")
+    viewport_tap(page, action, minimum_height=44)
+    expect(action).to_have_text("DEAL")
+    assert board.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)") == before
+    viewport_tap(page, action, minimum_height=44)
+    expect(action).to_have_text("DRAW")
+    expect(progress).to_have_text(re.compile(r"^2/"))
+    second = board.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)")
+    assert second != before
+    page.screenshot(path=evidence / "rapid-quiz-second-hand.png")
+    viewport_tap(page, page.locator("#quizBackBtn"))
+    page.get_by_role("button", name=re.compile(r"^Resume Middle Holds")).tap()
+    expect(action).to_have_text("DRAW")
+    expect(progress).to_have_text(re.compile(r"^2/"))
+    assert board.evaluate_all("slots => slots.map(slot => slot.dataset.cardKey)") == second
+
+
 def hand_position(page: Page) -> dict[str, object]:
     return page.locator("#cardsGrid .card-slot").evaluate_all("""cards => ({
       pageScroll: window.scrollY,
@@ -964,7 +1084,6 @@ def compact_pair_review(page: Page, evidence: Path) -> None:
     for label in ("LOCK HAND A", "HAND B"):
         expect(action).to_have_text(label)
         viewport_tap(page, action, minimum_height=44)
-        page.wait_for_timeout(270)
     expect(action).to_have_text("GRADE PAIR")
     position = hand_position(page)
     viewport_tap(page, action, minimum_height=44)
@@ -982,11 +1101,9 @@ def pair_gate(page: Page, evidence: Path) -> None:
     expect(page.get_by_role("button", name="Review pair EVs", exact=True)).to_have_count(0)
     expect(page.locator("#verdictBox .inline-review")).to_have_count(0)
     open_pays_before_grade(page)
-    page.wait_for_timeout(270)
     viewport_tap(page, page.get_by_role("button", name="HAND B", exact=True), minimum_height=44)
     expect(page.get_by_role("button", name="Show EVs", exact=True)).to_have_count(0)
     expect(page.locator("#verdictBox .inline-review")).to_have_count(0)
-    page.wait_for_timeout(270)
     position = hand_position(page)
     viewport_tap(page, page.get_by_role("button", name="GRADE PAIR", exact=True), minimum_height=44)
     assert hand_position(page) == position, "Grading the pair moved the hand or page"
@@ -1025,6 +1142,9 @@ def pair_gate(page: Page, evidence: Path) -> None:
         page.screenshot(path=evidence / "pair-review-scrolled.png")
     viewport_tap(page, back, minimum_height=44)
     check_review_closed(page, panel, review, before)
+    viewport_tap(page, page.get_by_role("button", name="NEXT PAIR", exact=True), minimum_height=44)
+    expect(page.get_by_role("button", name="LOCK HAND A", exact=True)).to_be_in_viewport(ratio=1)
+    expect(page.locator("#quizRunMeta")).to_have_text(re.compile(r"^2/\d+ · A$"))
 
 
 def check_why(page: Page, evidence: Path) -> None:
@@ -1473,7 +1593,6 @@ def populated_replay(page: Page, evidence: Path) -> None:
     open_pays_before_grade(page)
     for count in (1, 2):
         viewport_tap(page, page.get_by_role("button", name="King of hearts", exact=True))
-        page.wait_for_timeout(270)  # Respect the hand-action double-tap guard between deals and grades.
         viewport_tap(page, draw, minimum_height=44)
         inline_feedback_above_cards(page)
         retest = verdict.get_by_text("Retests 1/2" if count == 1 else "Retest complete", exact=True)
@@ -1482,7 +1601,6 @@ def populated_replay(page: Page, evidence: Path) -> None:
         expect(streak).to_have_text(str(count))
         if count == 1:
             check_chart(page, page.get_by_role("button", name="Show EVs", exact=True), evidence / "replay-chart.png")
-        page.wait_for_timeout(270)
         viewport_tap(page, deal, minimum_height=44)
 
     expect(badge).to_be_hidden()
@@ -1590,12 +1708,16 @@ def main() -> int:
     profiles.add_argument("--browser-selection-parity-baseline", dest="profile", action="store_const",
                           const="browser-selection-parity-baseline",
                           help="Run the observed Perfect Draw selection cases against the trainer.")
+    profiles.add_argument("--rapid-deal-baseline", dest="profile", action="store_const",
+                          const="rapid-deal-baseline",
+                          help="Run immediate next-hand cases against the shipped timing guard.")
     parser.set_defaults(profile="full")
     args = parser.parse_args()
     portrait_only = args.profile == "portrait-only"
     focused = {
         "hold-gesture-baseline": plan.GESTURE_REGRESSION_CASES,
         "browser-selection-parity-baseline": plan.SELECTION_PARITY_REGRESSION_CASES,
+        "rapid-deal-baseline": plan.RAPID_DEAL_REGRESSION_CASES,
     }.get(args.profile)
     expect.set_options(timeout=1800)
     dest = args.evidence.resolve()

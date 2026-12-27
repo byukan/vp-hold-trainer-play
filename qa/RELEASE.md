@@ -30,7 +30,9 @@ For a deck artwork change, decode the full embedded 52-card set from the release
 
 With an unfinished Quiz saved, confirm the menu offers Resume for that round. Use Resume and verify the original hand, holds, wager, and position. Return to the menu, then tap an available Quiz title. The first selection starts at the first hand with a fresh round. Exercise ordinary, paired, and Cross Trainer selections and verify that a rejected setup preserves the saved round.
 
-Exercise Deal → Hold → Draw and Deal → Draw in a single native touchscreen sequence with no pause between actions. Verify that the first Draw grades the current hand, a repeated tap on a just-graded hand leaves its result visible, and the native compatibility click adds no action. Include a short same-card and Draw-button finger drift, a canceled gesture, and simultaneous card holds. Add the quick sequence to the visible browser checks with the app clock paused so test waits cannot hide an ignored tap.
+Exercise Deal → Hold → Draw and Deal → Draw in a single native touchscreen sequence with no pause between actions. Verify that Draw grades the current hand once. As soon as the result and Deal button are visible, begin a separate tap and confirm that the next hand appears ready to Draw. Check that a compatibility click from the Draw contact and the release of a stale contact that began before grading leave the finished hand in place. Include a short same-card and Draw-button finger drift, a canceled gesture, and simultaneous card holds.
+
+Run the fresh Draw → Deal sequence with touch, mouse and a new keyboard press in both browsers. Pause the app clock for the focused comparison so waiting in the test cannot hide a time-based guard. The released 1.8.17 control leaves Deal visible after all six new activations. The candidate must begin an ungraded hand immediately and retain the single recorded grade. The native comparison uses real touchscreen events on API 34 and 36. Keep the exact published 1.8.17 native tap receipt as the record of the former rapid repeat-tap behavior. [Pointer Events input model](https://www.w3.org/TR/pointerevents/)
 
 Send card down → Draw down → card up → Draw up with two simultaneous touchscreen contacts. Run the sequence in both browsers and in the exact signed Android candidate. The same hand must grade on the first Draw, use the committed hold, and increase the practice count exactly once. Signed 1.8.14 provides a passing comparison for the upgrade. Signed 1.8.8 reproduces the historical missed Draw.
 
@@ -70,8 +72,11 @@ mkdir -p "$evidence"
 uv run --python 3.12 --with playwright==1.58.0 playwright install chromium webkit firefox
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.6/index.html -o "$evidence/zoomable-1.8.6.html"
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.16/index.html -o "$evidence/hold-baseline-1.8.16.html"
+curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.17/index.html -o "$evidence/deal-baseline-1.8.17.html"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/hold-baseline-1.8.16.html" --browser-selection-parity-baseline --evidence "$evidence/web-selection-parity-baseline"
+uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
+  "$evidence/deal-baseline-1.8.17.html" --rapid-deal-baseline --evidence "$evidence/web-rapid-deal-baseline"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py "$candidate" --evidence "$evidence/web-ui"
 uv run --python 3.12 --with playwright==1.58.0 python qa/verify_web_pinch.py \
   --baseline "$evidence/zoomable-1.8.6.html" --candidate "$candidate" --evidence "$evidence/web-pinch"
@@ -83,7 +88,7 @@ uv run --python 3.12 --with playwright==1.58.0 python qa/accessibility_audit.py 
   "$candidate" --axe "$axe" --allow-tested-viewport-lock --evidence "$evidence/accessibility"
 ```
 
-The focused 1.8.16 browser control is expected to exit with status 1 and write six observed failures plus provenance. Continue after recording that status. The full candidate runs require zero failures. The packager invokes the Android release gate with both candidate browser reports, the current Android evidence, and the pinned historical receipts. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls. [Packaging commands](PACKAGE.md)
+Each focused 1.8.16 or 1.8.17 browser control is expected to exit with status 1 and write six observed failures plus provenance. Continue after recording those results. The full candidate runs require zero failures. The packager invokes the Android release gate with both candidate browser reports, the current Android evidence, and the pinned historical receipts. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls. [Packaging commands](PACKAGE.md)
 
 The axe audit retains the raw `meta-viewport` finding in default locked views. The supported release policy requires clean zoom-enabled scans at both phone sizes in both engines, plus the actual zoom and keyboard preference checks on both exact HTML copies. Review manual findings with rendered evidence and record the coverage in the release report.
 

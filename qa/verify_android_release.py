@@ -13,6 +13,10 @@ from verify_hold_gestures import (
     expected_browser_failures, requires_hold_gesture_results, requires_selection_parity,
     verify_browser_hold_baseline, verify_historical_hold_reports, verify_native_hold_strokes,
 )
+from verify_rapid_deal import (
+    RAPID_DEAL_BASELINE_APK, RAPID_DEAL_REPORTS, rapid_deal_browser_cases, requires_rapid_deal_results,
+    verify_browser_rapid_deal_baseline, verify_historical_tap_report, verify_native_rapid_deal,
+)
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
 PREVIOUS_ANDROID_RELEASES = {
@@ -20,6 +24,7 @@ PREVIOUS_ANDROID_RELEASES = {
     "1.8.15": ("1.8.14", "f10249ef44aff30c5b2f116d96c7b87b9ab60f5084071d749a64fe9a18ded85d"),
     "1.8.16": ("1.8.15", "d1ea0ef243eca403fbe919c3168d58c8124ee7467912fec4cb0e916095867c61"),
     "1.8.17": ("1.8.16", PARITY_BASELINE_APK),
+    "1.8.18": ("1.8.17", RAPID_DEAL_BASELINE_APK),
 }
 NATIVE_GESTURE_REPORT = "native-gesture-result.json"
 NATIVE_GESTURE_RUNNER = "audit_native_press_drag.py"
@@ -81,13 +86,14 @@ def verify_native_gesture_results(report: Path, candidate_sha: str, prior_sha: s
         cases += ("aboveRowStartLeavesHandUnchanged", "preciseSlotTransitionAndLiftRules")
     if version == "1.8.15":
         cases += ("unchangedRowGeometry", "baselineLeftEdgeNavigatesBack")
-    if version in ("1.8.16", "1.8.17"):
+    baseline_edge_protected = version in ("1.8.16", "1.8.17", "1.8.18")
+    if baseline_edge_protected:
         cases += ("unchangedRowGeometry", "baselineEdgeAlreadyProtected")
     failures = [name for name in cases if results.get(name) is not True]
     require(not failures, f"The Android touchscreen evidence must pass every case. Unverified: {', '.join(failures)}.")
-    if version in ("1.8.15", "1.8.16", "1.8.17"):
+    if version == "1.8.15" or baseline_edge_protected:
         verify_touch_release_geometry(results)
-    if version in ("1.8.16", "1.8.17"):
+    if baseline_edge_protected:
         baseline = results.get("cases", {}).get("baselineLeftEdge", {})
         require(results.get("baselineLeftEdgeNavigatesBack") is False and
                 baseline.get("foregroundAfter") == "com.vphold.trainer.ev" and baseline.get("heldMask") == 31,
@@ -161,6 +167,9 @@ def verify_browser_results(html: bytes, report: Path, version: str) -> None:
         parity = requires_selection_parity(version)
         require(expected_browser_failures(selection_parity=parity).keys() <= names,
                 "The browser report must include the required Hold regression journeys in each engine.")
+    if requires_rapid_deal_results(version):
+        require(rapid_deal_browser_cases() <= names,
+                "The browser report must pass each fresh rapid Deal journey in Chromium and WebKit.")
 
 
 def verify_accessibility_results(html: bytes, path: Path) -> None:
@@ -224,6 +233,15 @@ def verify_selection_parity_results(args, apk_sha: str) -> None:
                                apk_sha, sdk=36, selection_parity=True)
 
 
+def verify_rapid_deal_results(args, apk_sha: str) -> None:
+    require(all(getattr(args, flag[2:].replace("-", "_")) is not None for flag in RAPID_DEAL_REPORTS),
+            "Supply the rapid Deal browser baseline, historical native tap report, and both native comparisons.")
+    verify_historical_tap_report(args.historical_native_tap_results)
+    verify_browser_rapid_deal_baseline(args.browser_rapid_deal_baseline)
+    verify_native_rapid_deal(args.native_rapid_deal_baseline, args.native_rapid_deal_results, apk_sha, sdk=34)
+    verify_native_rapid_deal(args.native_api36_rapid_deal_baseline, args.native_api36_rapid_deal_results, apk_sha, sdk=36)
+
+
 def verify_native_pinch(path: Path, apk_sha: str, version: str) -> None:
     report = json.loads(path.read_text())
     require(apk_sha == report.get("apkAfterSha256") and report.get("noZoomOnNativePinch") is True,
@@ -256,7 +274,7 @@ def main() -> None:
     parser.add_argument("--native-quiz-start-results", type=Path, required=True)
     parser.add_argument("--native-a11y-preferences-results", type=Path, required=True)
     parser.add_argument("--accessibility-results", type=Path, required=True)
-    for flag in (*HOLD_GESTURE_REPORTS, *SELECTION_PARITY_REPORTS):
+    for flag in (*HOLD_GESTURE_REPORTS, *SELECTION_PARITY_REPORTS, *RAPID_DEAL_REPORTS):
         parser.add_argument(flag, type=Path)
     args = parser.parse_args()
 
@@ -275,6 +293,8 @@ def main() -> None:
             "The native results must come from the exact signed APK being published.")
     has_card_gestures = requires_native_gesture_results(version)
     verify_gesture_results(args, version, apk_sha, prior_sha)
+    if requires_rapid_deal_results(version):
+        verify_rapid_deal_results(args, apk_sha)
     overlap = json.loads(args.native_overlap_results.read_text())
     require(apk_sha == overlap.get("apkAfterSha256") and overlap.get("holdCommittedBeforeGrade") is True and
             overlap.get("gradedOnFirstTap") is True and overlap.get("heldMask") == 1 and
@@ -295,9 +315,14 @@ def main() -> None:
     if has_card_gestures:
         require(native.get("pan", {}).get("heldMask") == 1,
                 "A vertical drag starting on a card must preserve its first-press Hold.")
-    duplicate = native.get("duplicate", {})
-    require(duplicate.get("gradedOnce") is True and duplicate.get("sameHand") is True,
-            "A rapid repeat tap must leave the same hand graded once.")
+    if requires_rapid_deal_results(version):
+        single = native.get("singleActivation", {})
+        require(single.get("gradedOnce") is True and single.get("sameHand") is True,
+                "One physical Draw activation must leave the original hand graded once.")
+    else:
+        duplicate = native.get("duplicate", {})
+        require(duplicate.get("gradedOnce") is True and duplicate.get("sameHand") is True,
+                "A rapid repeat tap must leave the same hand graded once.")
     require(native.get("apkBeforeSha256") == prior_sha and
             native.get("savedPracticeBytesPreserved") is True and native.get("oldGradeAndStatsReopened") is True,
             f"Updating the published {prior_version} Android app in place must preserve its practice.")
