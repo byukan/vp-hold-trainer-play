@@ -17,6 +17,11 @@ from verify_rapid_deal import (
     RAPID_DEAL_BASELINE_APK, RAPID_DEAL_REPORTS, rapid_deal_browser_cases, requires_rapid_deal_results,
     verify_browser_rapid_deal_baseline, verify_historical_tap_report, verify_native_rapid_deal,
 )
+from verify_practice_feedback import (
+    PRACTICE_FEEDBACK_BASELINE_APK, PRACTICE_FEEDBACK_REPORTS, requires_practice_feedback_results,
+    expected_browser_failures as expected_practice_feedback_browser_failures,
+    verify_browser_practice_feedback_baseline, verify_native_practice_feedback,
+)
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
 PREVIOUS_ANDROID_RELEASES = {
@@ -25,6 +30,7 @@ PREVIOUS_ANDROID_RELEASES = {
     "1.8.16": ("1.8.15", "d1ea0ef243eca403fbe919c3168d58c8124ee7467912fec4cb0e916095867c61"),
     "1.8.17": ("1.8.16", PARITY_BASELINE_APK),
     "1.8.18": ("1.8.17", RAPID_DEAL_BASELINE_APK),
+    "1.8.19": ("1.8.18", PRACTICE_FEEDBACK_BASELINE_APK),
 }
 NATIVE_GESTURE_REPORT = "native-gesture-result.json"
 NATIVE_GESTURE_RUNNER = "audit_native_press_drag.py"
@@ -86,7 +92,7 @@ def verify_native_gesture_results(report: Path, candidate_sha: str, prior_sha: s
         cases += ("aboveRowStartLeavesHandUnchanged", "preciseSlotTransitionAndLiftRules")
     if version == "1.8.15":
         cases += ("unchangedRowGeometry", "baselineLeftEdgeNavigatesBack")
-    baseline_edge_protected = version in ("1.8.16", "1.8.17", "1.8.18")
+    baseline_edge_protected = requires_native_gesture_results(version) and version != "1.8.15"
     if baseline_edge_protected:
         cases += ("unchangedRowGeometry", "baselineEdgeAlreadyProtected")
     failures = [name for name in cases if results.get(name) is not True]
@@ -170,16 +176,22 @@ def verify_browser_results(html: bytes, report: Path, version: str) -> None:
     if requires_rapid_deal_results(version):
         require(rapid_deal_browser_cases() <= names,
                 "The browser report must pass each fresh rapid Deal journey in Chromium and WebKit.")
+    if requires_practice_feedback_results(version):
+        require(expected_practice_feedback_browser_failures().keys() <= names,
+                "The browser report must pass the phone layout, Last Hand, and hold audio journeys in both engines.")
 
 
-def verify_accessibility_results(html: bytes, path: Path) -> None:
+def verify_accessibility_results(html: bytes, path: Path, version: str) -> None:
     report = json.loads(path.read_text())
     tags = report.get("tags", [])
     require(report.get("htmlSha256") == sha256(html).hexdigest() and isinstance(tags, list) and set(tags) == AXE_TAGS,
             "The accessibility audit must use the exact release HTML and its full ruleset.")
     checks = report.get("checks", [])
+    states = ACCESSIBILITY_STATES
+    if requires_practice_feedback_results(version):
+        states += ("last-hand-review",)
     expected = {(engine, width, height, state) for engine in ("chromium", "webkit")
-                for width, height in ((320, 488), (390, 844)) for state in ACCESSIBILITY_STATES}
+                for width, height in ((320, 488), (390, 844)) for state in states}
     require(isinstance(checks, list) and len(checks) == len(expected) and
             all(isinstance(row, dict) for row in checks) and
             {(row.get("engine"), row.get("width"), row.get("height"), row.get("state")) for row in checks} == expected,
@@ -242,6 +254,16 @@ def verify_rapid_deal_results(args, apk_sha: str) -> None:
     verify_native_rapid_deal(args.native_api36_rapid_deal_baseline, args.native_api36_rapid_deal_results, apk_sha, sdk=36)
 
 
+def verify_practice_feedback_results(args, apk_sha: str) -> None:
+    require(all(getattr(args, flag[2:].replace("-", "_")) is not None for flag in PRACTICE_FEEDBACK_REPORTS),
+            "Supply the browser practice feedback control and both native practice-cycle comparisons.")
+    verify_browser_practice_feedback_baseline(args.browser_practice_feedback_baseline)
+    verify_native_practice_feedback(args.native_practice_feedback_baseline, args.native_practice_feedback_results,
+                                    apk_sha, sdk=34)
+    verify_native_practice_feedback(args.native_api36_practice_feedback_baseline,
+                                    args.native_api36_practice_feedback_results, apk_sha, sdk=36)
+
+
 def verify_native_pinch(path: Path, apk_sha: str, version: str) -> None:
     report = json.loads(path.read_text())
     require(apk_sha == report.get("apkAfterSha256") and report.get("noZoomOnNativePinch") is True,
@@ -274,7 +296,7 @@ def main() -> None:
     parser.add_argument("--native-quiz-start-results", type=Path, required=True)
     parser.add_argument("--native-a11y-preferences-results", type=Path, required=True)
     parser.add_argument("--accessibility-results", type=Path, required=True)
-    for flag in (*HOLD_GESTURE_REPORTS, *SELECTION_PARITY_REPORTS, *RAPID_DEAL_REPORTS):
+    for flag in (*HOLD_GESTURE_REPORTS, *SELECTION_PARITY_REPORTS, *RAPID_DEAL_REPORTS, *PRACTICE_FEEDBACK_REPORTS):
         parser.add_argument(flag, type=Path)
     args = parser.parse_args()
 
@@ -285,7 +307,7 @@ def main() -> None:
                 "The APK does not contain the HTML tested in the browser suite.")
 
     verify_browser_results(html, args.browser_results, version)
-    verify_accessibility_results(html, args.accessibility_results)
+    verify_accessibility_results(html, args.accessibility_results, version)
 
     native = json.loads(args.native_results.read_text())
     apk_sha = sha256(args.apk.read_bytes()).hexdigest()
@@ -295,6 +317,8 @@ def main() -> None:
     verify_gesture_results(args, version, apk_sha, prior_sha)
     if requires_rapid_deal_results(version):
         verify_rapid_deal_results(args, apk_sha)
+    if requires_practice_feedback_results(version):
+        verify_practice_feedback_results(args, apk_sha)
     overlap = json.loads(args.native_overlap_results.read_text())
     require(apk_sha == overlap.get("apkAfterSha256") and overlap.get("holdCommittedBeforeGrade") is True and
             overlap.get("gradedOnFirstTap") is True and overlap.get("heldMask") == 1 and

@@ -34,7 +34,23 @@ RAPID_DEAL_REGRESSION_CASES = [
     (1280, 900, "A fresh key press deals immediately after Draw", "rapid_deal_keyboard"),
 ]
 
+FINISH_THREE_REGRESSION_CASES = [
+    (360, 800, "Tall portrait lifts large cards and Draw together", "tall_phone_reach"),
+    (375, 812, "Tall portrait lifts large cards and Draw together", "tall_phone_reach"),
+    (390, 844, "Tall portrait lifts large cards and Draw together", "tall_phone_reach"),
+    (430, 932, "Tall portrait lifts large cards and Draw together", "tall_phone_reach"),
+    (320, 488, "Last hand survives immediate Deal and reload", "last_hand_after_deal"),
+    (390, 844, "Last hand survives immediate Deal and reload", "last_hand_after_deal"),
+    (390, 844, "Hold and Release sound distinct and respect mute", "hold_release_audio"),
+]
+
 DETAIL_CASES = [
+    *FINISH_THREE_REGRESSION_CASES,
+    (320, 488, "Compact portrait keeps large cards and Draw reachable", "standard_phone_reach"),
+    (360, 799, "Portrait just below tall height keeps cards and Draw reachable", "standard_phone_reach"),
+    (430, 816, "Wide portrait below tall aspect keeps cards and Draw reachable", "standard_phone_reach"),
+    (390, 844, "Enlarged text keeps Draw pinned and cards reachable", "enlarged_phone_reach"),
+    (320, 488, "Paired Quiz Last hand reveals both grades after Hand B", "paired_last_hand"),
     (320, 488, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
     (390, 844, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
     (430, 932, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
@@ -92,6 +108,7 @@ DETAIL_CASES = [
     (320, 488, "Populated Replay, chart, retests and isolated progress", "populated_replay"),
 ]
 LANDSCAPE_DETAILS = [
+    (844, 390, "Landscape keeps large cards and Draw reachable", "standard_phone_reach"),
     (480, 320, "Both simultaneous card contacts hold before release", "simultaneous_card_contacts"),
     (480, 320, "Two-finger drag retains holds and selects crossed cards", "two_finger_card_swipe"),
     (480, 280, "Text spacing preserves verdict and review content", "text_spacing_review"),

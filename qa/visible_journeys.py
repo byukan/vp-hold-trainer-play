@@ -25,6 +25,42 @@ DEAL_SEED = """(() => {
     return seed / 4294967296;
   };
 })();"""
+ROYAL_REVIEW_DEAL = ["5c", "Jh", "Qh", "Ks", "Ah"]
+OBSERVE_WEB_AUDIO = """(() => {
+  const Audio = window.AudioContext || window.webkitAudioContext;
+  const createOscillator = Audio.prototype.createOscillator;
+  window.testOscillators = [];
+  window.testAudioContexts = [];
+  Audio.prototype.createOscillator = function () {
+    if (!window.testAudioContexts.includes(this)) window.testAudioContexts.push(this);
+    const oscillator = createOscillator.call(this);
+    const frequency = oscillator.frequency;
+    const set = frequency.setValueAtTime.bind(frequency);
+    const sweep = frequency.exponentialRampToValueAtTime.bind(frequency);
+    const start = oscillator.start.bind(oscillator);
+    const stop = oscillator.stop.bind(oscillator);
+    const tone = {stops: []};
+    frequency.setValueAtTime = (hz, time) => {
+      tone.frequency = hz;
+      return set(hz, time);
+    };
+    frequency.exponentialRampToValueAtTime = (hz, time) => {
+      tone.sweepTo = hz;
+      return sweep(hz, time);
+    };
+    oscillator.start = time => {
+      start(time);
+      tone.type = oscillator.type;
+      tone.start = time;
+      window.testOscillators.push(tone);
+    };
+    oscillator.stop = time => {
+      stop(time);
+      tone.stops.push(time);
+    };
+    return oscillator;
+  };
+})();"""
 
 
 def bookend(page: Page, box: Locator) -> tuple[float, float]:
@@ -447,6 +483,94 @@ def assert_saved_hold(page: Page, expected_mask: int, checked: bool, grades: int
     except PlaywrightTimeoutError as error:
         actual = page.evaluate(saved_checkpoint)
         raise AssertionError(f"Saved [hold mask, checked, practice count] was {actual}, expected {expected}") from error
+
+
+def oscillator_signature(tone: dict) -> tuple:
+    return tone["type"], tone["frequency"], tone.get("sweepTo")
+
+
+def hold_release_audio(page: Page, evidence: Path) -> None:
+    page.add_init_script(OBSERVE_WEB_AUDIO)
+    page.reload()
+    cards = card_buttons(page)
+    traces = {}
+    screenshots = []
+
+    def capture(stage: str) -> list[dict]:
+        tones = page.evaluate("window.testOscillators.splice(0)")
+        traces[stage] = tones
+        return tones
+
+    def verify_cues(stage: str, expected: list[tuple]) -> None:
+        tones = capture(stage)
+        assert [oscillator_signature(tone) for tone in tones] == expected, f"{stage} sounded the wrong transitions."
+        assert [tone["start"] for tone in tones] == sorted(tone["start"] for tone in tones)
+
+    # Only a first card contact supplies activation. There is no warm-up click.
+    assert capture("beforeFirstPress") == []
+    viewport_tap(page, cards.first, minimum_height=44)
+    assert_held_cards(cards, [0])
+    page.wait_for_function("""() => window.testOscillators.length > 0 &&
+      window.testAudioContexts.some(context => context.state === 'running')""")
+    held = capture("hold")
+    viewport_tap(page, cards.first, minimum_height=44)
+    assert_held_cards(cards, [])
+    released = capture("release")
+    write_play_trace(page, evidence, "hold-release-audio.json", {"cues": traces}, screenshots)
+    assert len(held) == len(released) == 1, "Each complete touch should schedule one oscillator."
+    hold, release = oscillator_signature(held[0]), oscillator_signature(released[0])
+    assert hold != release, "Hold and Release rendered the same audio cue."
+    assert hold[2] and hold[2] > hold[1], "Hold did not give a rising cue."
+    assert release[2] and release[2] < release[1], "Release did not give a falling cue."
+    assert hold[0] != release[0] and hold[1] - release[1] >= 100, "The two cues were too similar."
+    for tone in held + released:
+        assert 0.015 <= tone["stops"][-1] - tone["start"] <= 0.25, "A touch cue was cut short or too long."
+
+    first = contact_on(cards.nth(0), 0)
+    second = contact_on(cards.nth(1), 1)
+    third = contact_on(cards.nth(2), 0)
+    with card_contacts(page) as send:
+        send("touchStart", [first, second])
+        assert_held_cards(cards, [0, 1])
+        verify_cues("simultaneousHold", [hold, hold])
+        screenshots.append("held.png")
+        page.screenshot(path=evidence / screenshots[-1])
+        send("touchMove", [third, second])
+        assert_held_cards(cards, [0, 2])
+        verify_cues("mixedSwipe", [release, hold])
+        send("touchMove", [{**second, "id": 0}, second])
+        assert_held_cards(cards, [0, 1, 2])
+        verify_cues("rapidReentry", [hold])
+        send("touchEnd", [])
+        verify_cues("fingersUp", [])
+    cards.nth(1).focus()
+    page.keyboard.press("Space")
+    assert_held_cards(cards, [0, 2])
+    verify_cues("keyboardRelease", [release])
+
+    menu = page.get_by_role("button", name="MENU", exact=True)
+    viewport_tap(page, menu)
+    settings = page.get_by_role("dialog", name="Game & settings")
+    settings.get_by_role("button", name="SOUND ON", exact=True).tap()
+    muted = settings.get_by_role("button", name="SOUND OFF", exact=True)
+    expect(muted).to_have_attribute("aria-pressed", "false")
+    page.keyboard.press("Escape")
+    expect(settings).to_be_hidden()
+    capture("menu")
+    viewport_tap(page, cards.first, minimum_height=44)
+    viewport_tap(page, cards.nth(3), minimum_height=44)
+    assert_held_cards(cards, [2, 3])
+    verify_cues("mutedHoldAndRelease", [])
+    assert_saved_hold(page, 12, checked=False, grades=0)
+    page.reload()
+    assert_held_cards(cards, [2, 3])
+    viewport_tap(page, cards.nth(2), minimum_height=44)
+    assert_held_cards(cards, [3])
+    verify_cues("mutedAfterReload", [])
+    assert_saved_hold(page, 8, checked=False, grades=0)
+    screenshots.append("muted.png")
+    page.screenshot(path=evidence / screenshots[-1])
+    write_play_trace(page, evidence, "hold-release-audio.json", {"cues": traces}, screenshots)
 
 
 def hold_on_contact(page: Page, evidence: Path) -> None:
@@ -933,6 +1057,164 @@ def check_review_closed(page: Page, panel: Locator, opener: Locator, before: dic
     assert hand_position(page) == before, "Closing the review did not return to the same hand position"
 
 
+def dealt_card_names(page: Page) -> list[str]:
+    return card_buttons(page).evaluate_all(
+        """cards => cards.map(card => card.getAttribute('aria-label').replace(/(?: held)?(?:, best hold)?$/, ''))"""
+    )
+
+
+def review_card_names(result: Locator) -> list[str]:
+    return result.get_by_role("group", name="Dealt cards").get_by_role("img").evaluate_all(
+        "cards => cards.map(card => card.alt)"
+    )
+
+
+def saved_practice(page: Page) -> dict:
+    return page.evaluate("JSON.parse(localStorage.getItem('vp_hold_trainer_state_v1'))")
+
+
+def last_hand_after_deal(page: Page, evidence: Path) -> None:
+    freeze_hand_clock(page)
+    cards = card_buttons(page)
+    action = page.locator("#checkBtn")
+    opener = page.get_by_role("button", name="Last hand", exact=True)
+    expect(opener).to_be_hidden()
+    viewport_tap(page, action, minimum_height=56)
+    assert_saved_hold(page, 0, checked=True, grades=1)
+    prior_practice = saved_practice(page)
+    assert len(prior_practice["mistakes"]) == 1, "The fixture did not create earlier practice history."
+    viewport_tap(page, action, minimum_height=56)
+    expect(action).to_have_text("DRAW")
+    assert_saved_hold(page, 0, checked=False, grades=1)
+    restore_deal(page, ROYAL_REVIEW_DEAL, 0)
+    previous_cards = ["5 of clubs", "Jack of hearts", "Queen of hearts", "King of spades", "Ace of hearts"]
+    assert dealt_card_names(page) == previous_cards, "The restored cards did not match the review fixture."
+    application_time = page.evaluate("performance.now()")
+    viewport_tap(page, action, minimum_height=56)
+    assert action.inner_text() == "DEAL", "Draw did not leave the grade visible for the rest of its contact."
+    viewport_tap(page, action, minimum_height=56)
+    assert action.inner_text() == "DRAW", "A fresh Deal did not advance immediately."
+    assert page.evaluate("performance.now()") == application_time, "App time advanced between Draw and Deal."
+    next_cards = dealt_card_names(page)
+    assert next_cards != previous_cards
+    assert_held_cards(cards, [])
+    assert_saved_hold(page, 0, checked=False, grades=2)
+    screenshots = ["after-deal.png"]
+    page.screenshot(path=evidence / screenshots[0])
+    trace = {"originalCards": previous_cards, "newCards": next_cards, "gradesBefore": 1, "gradesAfter": 2}
+    write_play_trace(page, evidence, "last-hand-trace.json", trace, screenshots)
+    assert opener.is_visible(), "Last hand is unavailable after a new Deal."
+    expect(opener).to_be_in_viewport(ratio=1)
+    viewport_tap(page, cards.nth(2), minimum_height=44)
+    assert_held_cards(cards, [2])
+    assert_saved_hold(page, 4, checked=False, grades=2)
+    before_review = saved_practice(page)
+    older_stats = prior_practice["stats"]["stp_jacks::trainer"]
+    latest_stats = before_review["stats"]["stp_jacks::trainer"]
+    assert latest_stats["hands"] == older_stats["hands"] + 1
+    assert latest_stats["evAccuracy"]["hands"] == older_stats["evAccuracy"]["hands"] + 1
+    assert all(mistake in before_review["mistakes"] for mistake in prior_practice["mistakes"])
+
+    dialog, before = open_review(page, opener, "Last hand")
+    expect(dialog.locator("#lastHandContext")).to_contain_text("Trainer")
+    expect(dialog.locator("#lastHandContext")).to_contain_text("6 coins")
+    expect(dialog.locator("#lastHandContext")).to_contain_text("$1.00 per coin")
+    result = dialog.locator(".last-hand-result")
+    expect(result).to_have_count(1)
+    expect(result.get_by_role("heading", name="Incorrect")).to_be_visible()
+    assert review_card_names(result) == previous_cards
+    expect(result.locator(".last-hand-choices > div").first).to_contain_text("Your hold")
+    expect(result.locator(".last-hand-choices > div").first).to_contain_text("Discard all")
+    expect(result.locator(".last-hand-choices > div").first).to_contain_text("$1.54 / hand")
+    best = result.locator(".last-hand-choices > div").last
+    expect(best).to_contain_text("Best hold")
+    expect(best).to_contain_text("$7.10 / hand")
+    assert best.get_by_role("img").evaluate_all("cards => cards.map(card => card.getAttribute('aria-label'))") == [
+        "Jack of hearts", "Queen of hearts", "Ace of hearts"
+    ]
+    why = dialog.locator("#lastHandExplanation")
+    expect(why).to_contain_text("Your choice (Discard all) gives up 5.556733 credits per hand.")
+    expect(why).to_contain_text("King of spades removes 4 ordinary straight completions")
+    expect(dialog.locator("#lastHandRemember")).to_contain_text("keep three to a live royal")
+    modal_text = dialog.inner_text()
+    assert dialog.evaluate("node => node.scrollWidth <= node.clientWidth")
+    assert not action.evaluate("button => { button.focus(); return document.activeElement === button; }"), (
+        "The modal allowed focus behind the review."
+    )
+    back = dialog.get_by_role("button", name="Back to hand", exact=True)
+    page.keyboard.press("Alt+Tab" if page.context.browser.browser_type.name == "webkit" else "Tab")
+    expect(back).to_be_focused()
+    screenshots.append("review.png")
+    page.screenshot(path=evidence / screenshots[-1])
+    if page.viewport_size["height"] <= 488:
+        remember = dialog.locator("#lastHandRemember")
+        if page.context.browser.browser_type.name == "webkit":
+            # Playwright's mobile WebKit has no wheel input.
+            remember.scroll_into_view_if_needed()
+        else:
+            bounds = dialog.bounding_box()
+            assert bounds
+            page.mouse.move(bounds["x"] + bounds["width"] / 2, bounds["y"] + bounds["height"] * 0.75)
+            page.mouse.wheel(0, 575)
+        expect(remember).to_be_in_viewport(ratio=1)
+        expect(back).to_be_in_viewport(ratio=1)
+        assert hand_position(page) == before, "Scrolling Last hand moved the current hand."
+        screenshots.append("review-scrolled.png")
+        page.screenshot(path=evidence / screenshots[-1])
+    page.keyboard.press("Escape")
+    check_review_closed(page, dialog, opener, before)
+    assert saved_practice(page) == before_review, "Reviewing the prior hand modified saved practice."
+
+    page.reload()
+    expect(action).to_have_text("DRAW")
+    assert dealt_card_names(page) == next_cards
+    assert_held_cards(cards, [2])
+    dialog, before = open_review(page, opener, "Last hand")
+    assert dialog.inner_text() == modal_text, "Reload changed the prior hand review."
+    screenshots.append("reopened-review.png")
+    page.screenshot(path=evidence / screenshots[-1])
+    viewport_tap(page, back, minimum_height=44)
+    check_review_closed(page, dialog, opener, before)
+    assert_saved_hold(page, 4, checked=False, grades=2)
+    assert saved_practice(page) == before_review, "Reload or review modified saved practice."
+    trace.update({"review": modal_text, "persistedHoldMask": 4, "practiceUnchanged": True, "focusRestored": True})
+    write_play_trace(page, evidence, "last-hand-trace.json", trace, screenshots)
+
+
+def paired_last_hand(page: Page, evidence: Path) -> None:
+    opener = page.get_by_role("button", name="Last hand", exact=True)
+    quiz_entry(page, evidence, "Single-Discard Flips", "LOCK HAND A")
+    a_cards = dealt_card_names(page)
+    action = page.locator("#checkBtn")
+    expect(opener).to_be_hidden()
+    viewport_tap(page, action, minimum_height=44)
+    expect(action).to_have_text("HAND B")
+    expect(opener).to_be_hidden()
+    viewport_tap(page, action, minimum_height=44)
+    expect(action).to_have_text("GRADE PAIR")
+    b_cards = dealt_card_names(page)
+    assert a_cards != b_cards
+    expect(opener).to_be_hidden()
+    viewport_tap(page, action, minimum_height=44)
+    expect(action).to_have_text("NEXT PAIR")
+    rule = inline_feedback_above_cards(page).locator("p").inner_text().removeprefix("Why ")
+    viewport_tap(page, action, minimum_height=44)
+    expect(action).to_have_text("LOCK HAND A")
+    dialog, before = open_review(page, opener, "Last hand")
+    expect(dialog.locator("#lastHandContext")).to_contain_text("Quiz")
+    results = dialog.locator(".last-hand-result")
+    expect(results).to_have_count(2)
+    expect(results.first.get_by_role("heading")).to_contain_text("Hand A")
+    expect(results.last.get_by_role("heading")).to_contain_text("Hand B")
+    assert review_card_names(results.first) == a_cards
+    assert review_card_names(results.last) == b_cards
+    expect(dialog.locator(".last-hand-why")).to_contain_text(rule)
+    page.screenshot(path=evidence / "paired-last-hand.png")
+    viewport_tap(page, dialog.get_by_role("button", name="Back to hand", exact=True), minimum_height=44)
+    check_review_closed(page, dialog, opener, before)
+    expect(action).to_have_text("LOCK HAND A")
+
+
 def ordinary_quiz_review(page: Page, evidence: Path) -> None:
     quiz_entry(page, evidence, "Middle Holds", "DRAW")
     position = hand_position(page)
@@ -1355,6 +1637,126 @@ def wider_portrait_cards(page: Page, evidence: Path) -> None:
     page.screenshot(path=evidence / "wider-cards-graded.png")
 
 
+def write_play_trace(page: Page, evidence: Path, name: str, observations: dict, screenshots: list[str]) -> None:
+    loads = HTML_LOADS.get()
+    report = {
+        "htmlSha256": loads[0] if loads else None,
+        "engine": page.context.browser.browser_type.name,
+        "viewport": page.viewport_size,
+        **observations,
+        "screenshotsSha256": {image: sha256((evidence / image).read_bytes()).hexdigest() for image in screenshots},
+    }
+    (evidence / name).write_text(json.dumps(report, indent=2) + "\n")
+
+
+def playfield_geometry(page: Page) -> dict:
+    return page.evaluate("""() => {
+      const box = (selector) => {
+        const {x, y, width, height} = selector.getBoundingClientRect();
+        return {x, y, width, height};
+      };
+      return {
+        draw: box(document.querySelector('#checkBtn')),
+        cards: [...document.querySelectorAll('#cardsGrid .card-face')].map(box),
+        scrollY,
+      };
+    }""")
+
+
+def phone_reach_flow(page: Page, evidence: Path, *, tall: bool) -> None:
+    restore_deal(page, ROYAL_REVIEW_DEAL, 0)
+    width, height = page.viewport_size["width"], page.viewport_size["height"]
+    action = page.locator("#checkBtn")
+    cards = card_buttons(page)
+    expect(action).to_have_text("DRAW")
+    expect(action).to_be_in_viewport(ratio=1)
+    for card in cards.all():
+        expect(card).to_be_in_viewport(ratio=1)
+    frames = {"ready": playfield_geometry(page)}
+    ready = frames["ready"]
+    draw = ready["draw"]
+    draw_inset = height - draw["y"] - draw["height"]
+    face = ready["cards"][0]
+    card_gap = draw["y"] - face["y"] - face["height"]
+    minimum_height = 44 if width > height else 88 if height >= 800 else 56
+    observations = {"frames": frames, "drawBottomInsetPx": draw_inset, "cardToDrawGapPx": card_gap}
+    screenshots = ["ready.png"]
+    page.screenshot(path=evidence / screenshots[0])
+    write_play_trace(page, evidence, "reach-metrics.json", observations, screenshots)
+    assert draw["height"] >= minimum_height and draw["width"] >= width - (50 if width > height else 24)
+    assert len(ready["cards"]) == 5 and all(
+        card["width"] >= ((width - 28) / 5 if width < height else 44) and
+        abs(card["height"] / card["width"] - 349 / 240) <= 0.02 for card in ready["cards"]
+    ), "A card face was made smaller or distorted."
+    assert ready["scrollY"] == 0, "The playfield required an initial scroll."
+    if tall:
+        minimum_lift = {800: 8, 812: 12, 844: 18, 932: 20}[height]
+        lifted = draw_inset - 12  # The exact mobile predecessor leaves a 12px bottom inset on these screens.
+        assert lifted >= minimum_lift, f"Tall portrait Draw remained within the pre-lift bottom region (inset {draw_inset:.2f}px)."
+        assert lifted <= 32, f"Draw moved too far upward ({lifted:.2f}px)."
+        original_gap = 9 if height <= 820 else 14
+        assert abs(card_gap - original_gap) <= 1, f"The cards did not move together with Draw (gap {card_gap:.2f}px)."
+    else:
+        expected = 6 if width > height or height <= 570 else 12
+        assert abs(draw_inset - expected) <= 0.5, f"Draw moved outside its usual edge inset ({draw_inset:.2f}px)."
+
+    for index in (0, 4):
+        viewport_tap(page, cards.nth(index), minimum_height=44)
+    assert_held_cards(cards, [0, 4])
+    frames["held"] = playfield_geometry(page)
+    screenshots.append("held.png")
+    page.screenshot(path=evidence / screenshots[-1])
+    viewport_tap(page, action, minimum_height=minimum_height)
+    expect(action).to_have_text("DEAL")
+    inline_feedback_above_cards(page, allow_adjacent=width > height)
+    frames["graded"] = playfield_geometry(page)
+    screenshots.append("graded.png")
+    page.screenshot(path=evidence / screenshots[-1])
+    viewport_tap(page, action, minimum_height=minimum_height)
+    expect(action).to_have_text("DRAW")
+    assert_held_cards(cards, [])
+    frames["next"] = playfield_geometry(page)
+    screenshots.append("next.png")
+    page.screenshot(path=evidence / screenshots[-1])
+    write_play_trace(page, evidence, "reach-metrics.json", observations, screenshots)
+    for phase, geometry in frames.items():
+        assert geometry == ready, f"The playfield moved or resized in the {phase} state."
+
+
+def tall_phone_reach(page: Page, evidence: Path) -> None:
+    phone_reach_flow(page, evidence, tall=True)
+
+
+def standard_phone_reach(page: Page, evidence: Path) -> None:
+    phone_reach_flow(page, evidence, tall=False)
+
+
+def enlarged_phone_reach(page: Page, evidence: Path) -> None:
+    stub_enlarged_system_font(page)
+    restore_deal(page, ROYAL_REVIEW_DEAL, 0)
+    expect(page.locator("body")).to_have_class(re.compile(r"\bsystem-large-text\b"))
+    action = page.locator("#checkBtn")
+    first = card_buttons(page).first
+    ready = playfield_geometry(page)
+    bottom = page.viewport_size["height"] - ready["draw"]["y"] - ready["draw"]["height"]
+    assert 3.5 <= bottom <= 4.5 and ready["draw"]["height"] >= 88, "Enlarged Draw lost its pinned placement."
+    for card in card_buttons(page).all():
+        expect(card).to_be_in_viewport(ratio=1)
+    viewport_tap(page, first, minimum_height=44)
+    assert_held_cards(card_buttons(page), [0])
+    viewport_tap(page, action, minimum_height=88)
+    expect(action).to_have_text("DEAL")
+    expect(action).to_be_in_viewport(ratio=1)
+    assert action.bounding_box() == ready["draw"], "Grading moved pinned Draw with enlarged text."
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    explanation = page.locator("#verdictBox .inline-review")
+    explanation.scroll_into_view_if_needed()
+    expect(explanation).to_be_in_viewport(ratio=1)
+    assert explanation.evaluate("""element => element.getBoundingClientRect().bottom <=
+      document.querySelector('#checkBtn').getBoundingClientRect().top""")
+    page.screenshot(path=evidence / "enlarged-grade.png")
+
+
 def trainer_hint(page: Page, evidence: Path, denomination: float) -> None:
     restore_deal(page, ["Ad", "3s", "Kh", "2s", "Tc"], 1, denomination)
     expect(page.get_by_role("button", name="Ace of diamonds held")).to_be_visible()
@@ -1711,6 +2113,9 @@ def main() -> int:
     profiles.add_argument("--rapid-deal-baseline", dest="profile", action="store_const",
                           const="rapid-deal-baseline",
                           help="Run immediate next-hand cases against the shipped timing guard.")
+    profiles.add_argument("--finish-three-baseline", dest="profile", action="store_const",
+                          const="finish-three-baseline",
+                          help="Run reach, Last hand and sound cases against the pre-update trainer.")
     parser.set_defaults(profile="full")
     args = parser.parse_args()
     portrait_only = args.profile == "portrait-only"
@@ -1718,6 +2123,7 @@ def main() -> int:
         "hold-gesture-baseline": plan.GESTURE_REGRESSION_CASES,
         "browser-selection-parity-baseline": plan.SELECTION_PARITY_REGRESSION_CASES,
         "rapid-deal-baseline": plan.RAPID_DEAL_REGRESSION_CASES,
+        "finish-three-baseline": plan.FINISH_THREE_REGRESSION_CASES,
     }.get(args.profile)
     expect.set_options(timeout=1800)
     dest = args.evidence.resolve()
@@ -1769,7 +2175,7 @@ def main() -> int:
         expected = {plan.name(engine, width, height, label) for engine in plan.ENGINES
                     for width, height, label, _ in focused}
         if len(checks) != len(expected) or {check["name"] for check in checks} != expected:
-            raise RuntimeError("The baseline suite did not run all Hold regression cases")
+            raise RuntimeError("The focused browser suite did not run every planned case")
     elif not failures and not portrait_only and {check["name"] for check in checks} != plan.plan_names():
         raise RuntimeError("The browser suite did not run every planned case")
     return int(failures > 0)

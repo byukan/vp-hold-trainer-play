@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.18" />
+  <meta name="vp-trainer-version" content="1.8.19" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -2198,6 +2198,63 @@
     .review-heading h2 { font: 750 clamp(16px, 4.5vw, 22px)/1.2 var(--font); }
     .review-heading .btn-sm { min-height: 44px; max-width: 48%; flex: 0 0 auto; }
     .review-body { padding: 12px; overflow-wrap: anywhere; }
+    .header-actions {
+      display: flex;
+      flex: none;
+      align-items: center;
+      gap: clamp(4px, 1.5vw, 8px);
+    }
+    .last-hand-btn {
+      min-width: 44px;
+      min-height: 44px;
+      padding-inline: clamp(6px, 2vw, 10px);
+      font-size: clamp(11px, 3vw, 13px);
+      letter-spacing: 0;
+      text-transform: none;
+      white-space: nowrap;
+    }
+    #compactGameSubtitle { display: none; }
+    @media (max-width: 600px) {
+      #compactGameSubtitle { display: inline; }
+      #activeGameSubtitle { display: none; }
+    }
+    @media (max-width: 359px) {
+      .header { gap: 4px; }
+      .last-hand-btn { padding-inline: 5px; }
+      .header-actions .icon-btn {
+        min-width: 48px;
+        min-height: 44px;
+        padding-inline: 6px;
+        font-size: 12px;
+        letter-spacing: .04em;
+      }
+    }
+    body.system-large-text .header-actions { max-width: 52%; flex-wrap: wrap; justify-content: end; }
+    .last-hand-context { margin: 0 0 10px; color: var(--muted); }
+    .last-hand-result {
+      margin-bottom: 10px;
+      padding: 9px 10px;
+      border: 1px solid var(--trim);
+      border-radius: 8px;
+      background: var(--panel);
+    }
+    .last-hand-result h3, .last-hand-why h3 { margin: 0 0 6px; font-size: 1em; }
+    .last-hand-cards {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 42px));
+      gap: 4px;
+      margin-block: 6px 9px;
+    }
+    .last-hand-cards img { display: block; width: 100%; height: auto; border-radius: 4px; }
+    .last-hand-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin: 0; }
+    .last-hand-why p { margin: 3px 0; }
+    .last-hand-choices :is(dt, dd) { margin: 0; }
+    .last-hand-choices dt { color: var(--muted); }
+    .last-hand-choices dt:nth-of-type(2) { margin-top: 6px; }
+    .last-hand-choices strong { display: block; color: var(--gold); font-variant-numeric: tabular-nums; }
+    .last-hand-why, .last-hand-pays { margin-top: 12px; }
+    .last-hand-pays summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
+    body.system-large-text .last-hand-choices { grid-template-columns: 1fr; }
     .pair-review h3 { margin: 12px 0 3px; font-size: 14px; }
     .pair-review p { margin: 6px 0; font-size: 12px; line-height: 1.4; }
     .pair-review table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
@@ -2280,6 +2337,17 @@
       }
       body.hand-in-play .app {
         padding-bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 8px));
+      }
+    }
+    @media (max-width: 600px) and (min-height: 800px) and (max-aspect-ratio: 10/19) {
+      body.hand-in-play:not(.system-large-text) .app {
+        /* Raise the cards and Draw together, counting the device inset toward their clearance. */
+        padding-bottom: max(env(safe-area-inset-bottom, 0px) + 8px,
+                            clamp(22px, calc(22px + (100svh - 800px) / 3), 40px));
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .verdict {
+        padding-block: 5px;
+        gap: 2px;
       }
     }
     @media (max-width: 600px) and (min-height: 721px) and (orientation: portrait) {
@@ -2761,11 +2829,15 @@
       <div class="brand">
         <h1 class="brand-title">VP Hold Trainer</h1>
         <p class="practice-save-status" id="practiceSaveStatus" role="status"></p>
-        <div class="brand-sub" id="activeGameSubtitle">Jacks or Better 9/5</div>
+        <div class="brand-sub"><span id="activeGameSubtitle">Jacks or Better 9/5</span><span id="compactGameSubtitle">Jacks or Better 9/5</span></div>
       </div>
-      <button type="button" class="icon-btn" id="settingsToggleBtn" aria-expanded="false" aria-haspopup="dialog" aria-controls="settingsPanel">
-        MENU
-      </button>
+      <div class="header-actions">
+        <button type="button" class="btn-sm last-hand-btn" id="lastHandBtn" data-review="lastHandReview"
+          aria-haspopup="dialog" aria-controls="lastHandReview" hidden>Last hand</button>
+        <button type="button" class="icon-btn" id="settingsToggleBtn" aria-expanded="false" aria-haspopup="dialog" aria-controls="settingsPanel">
+          MENU
+        </button>
+      </div>
     </header>
 
     <button type="button" id="settingsBackdrop" tabindex="-1" aria-hidden="true" hidden></button>
@@ -3006,6 +3078,23 @@
       </div>
     </dialog>
     <dialog class="hand-review pair-review" id="pairReview" aria-labelledby="pairReviewTitle"></dialog>
+    <dialog class="hand-review" id="lastHandReview" aria-labelledby="lastHandReviewTitle">
+      <div class="ev-heading review-heading"><h2 id="lastHandReviewTitle" tabindex="-1" autofocus>Last hand</h2>
+        <button type="button" class="btn-sm" data-return-review>Back to hand</button></div>
+      <div class="review-body">
+        <p class="last-hand-context" id="lastHandContext"></p>
+        <div id="lastHandResults"></div>
+        <div class="last-hand-why">
+          <h3>Why</h3>
+          <p id="lastHandExplanation"></p>
+          <p id="lastHandRemember"><strong>Remember</strong> <span></span></p>
+        </div>
+        <details class="last-hand-pays" id="lastHandPays" hidden>
+          <summary>Original custom payouts</summary>
+          <p></p>
+        </details>
+      </div>
+    </dialog>
 
     <button type="button" id="evBackdrop" tabindex="-1" aria-hidden="true" hidden></button>
     <section class="panel" id="evPanel" role="dialog" aria-modal="true" aria-labelledby="evPanelTitle">
@@ -4274,6 +4363,42 @@
       return typeof value === "string" && Object.prototype.hasOwnProperty.call(PAYTABLE_MAP, value);
     }
 
+    const LAST_HAND_MODES = new Map([["trainer", "Trainer"], ["quiz", "Quiz"], ["replay", "Replay"]]);
+    const LAST_HAND_OUTCOMES = new Map([["correct", "Correct"], ["close", "Close miss"], ["incorrect", "Incorrect"]]);
+    const MAX_REVIEW_CREDITS = 500000.000001;
+
+    function isReviewCredits(value) {
+      return Number.isFinite(value) && value >= 0 && value <= MAX_REVIEW_CREDITS;
+    }
+
+    function readLastHandResult(result) {
+      if (!result || !isValidHand(result.cards) || !isIndex(result.userMask, 32) || !isIndex(result.bestMask, 32) ||
+          !isReviewCredits(result.userCredits) || !isReviewCredits(result.bestCredits) ||
+          result.userCredits > result.bestCredits + EPS || !LAST_HAND_OUTCOMES.has(result.outcome)) return null;
+      const { cards, userMask, bestMask, userCredits, bestCredits, outcome } = result;
+      return { cards, userMask, bestMask, userCredits, bestCredits, outcome };
+    }
+
+    function readLastHand(saved) {
+      if (!saved || !isSavedGameId(saved.gameId) || !LAST_HAND_MODES.has(saved.mode)) return null;
+      const { gameId, mode, coins, denom, results, title, detail, rule } = saved;
+      const customStp = gameId === "custom" && saved.customStp === true;
+      const stp = STP_IDS[gameId] || customStp;
+      const customPays = gameId === "custom" ? saved.customPays : null;
+      if ((stp ? coins !== 6 : ![1, 2, 3, 4, 5].includes(coins)) ||
+          (denom !== null && (!Number.isFinite(denom) || denom < 0.01 || denom > 10000)) ||
+          (gameId === "custom" && (!Array.isArray(customPays) || customPays.length !== CAT_RF + 1 ||
+            !customPays.every(isReviewCredits)))) return null;
+      if (!Array.isArray(results) || !(results.length === 1 || (results.length === 2 && mode === "quiz")) ||
+          typeof title !== "string" || !title || title.length > 240 ||
+          typeof detail !== "string" || !detail || detail.length > 2400 ||
+          typeof rule !== "string" || rule.length > 600) return null;
+      const validResults = results.map(readLastHandResult);
+      return validResults.every(Boolean)
+        ? { gameId, mode, coins, denom, customStp, customPays, results: validResults, title, detail, rule }
+        : null;
+    }
+
     function loadState() {
       const fallback = {
         version: 1,
@@ -4292,7 +4417,8 @@
         soundDefaultV2: true,
         handCounter: 0,
         recentTrainerHands: [],
-        checkerHand: []
+        checkerHand: [],
+        lastHand: null
       };
       try {
         lastBrowserSnapshot = readBrowserSnapshot();
@@ -4394,7 +4520,8 @@
         const quizCheckpoint = isSavedGameId(parsed.quizCheckpoint?.gameId) ? parsed.quizCheckpoint : null;
         return { version: 1, igtDefaultV2: true, gameId, mode, stats, mistakes, customPay, quizScores,
                  coins, denom, customStp, drill, soundOn, soundDefaultV2: true, handCounter, recentTrainerHands, checkerHand,
-                 quizCheckpoint, trainerCheckpoint: parsed.trainerCheckpoint, replayCheckpoint: parsed.replayCheckpoint };
+                 quizCheckpoint, trainerCheckpoint: parsed.trainerCheckpoint, replayCheckpoint: parsed.replayCheckpoint,
+                 lastHand: readLastHand(parsed.lastHand) };
       } catch (_) {
         return fallback;
       }
@@ -4543,6 +4670,9 @@
 
     const el = {
       activeGameSubtitle: document.getElementById("activeGameSubtitle"),
+      compactGameSubtitle: document.getElementById("compactGameSubtitle"),
+      lastHandBtn: document.getElementById("lastHandBtn"),
+      lastHandReview: document.getElementById("lastHandReview"),
       settingsToggleBtn: document.getElementById("settingsToggleBtn"),
       settingsCloseBtn: document.getElementById("settingsCloseBtn"),
       settingsPanel: document.getElementById("settingsPanel"),
@@ -4680,7 +4810,7 @@
       osc.start(t0); osc.stop(t0 + dur + 0.02);
       return { oscillator: osc, startTime: t0 };
     }
-    function playSound(kind, clickDelay = 0) {
+    function playSound(kind, delay = 0) {
       if (!appState.soundOn) return;
       try {
         if (kind === "correct") { playTone(880, 0, 0.14, "sine", 0.16); playTone(1318.5, 0.11, 0.22, "sine", 0.16); }
@@ -4694,9 +4824,40 @@
         else if (kind === "deal") { playTone(1500, 0, 0.045, "square", 0.05); playTone(1100, 0.06, 0.045, "square", 0.05); }
         else if (kind === "nav") { playTone(700, 0, 0.06, "sine", 0.10); }
         else if (kind === "finish") { playTone(659.25, 0, 0.14, "sine", 0.15); playTone(880, 0.12, 0.14, "sine", 0.15); playTone(1318.5, 0.24, 0.26, "sine", 0.15); }
-        else { return playTone(1300, clickDelay, 0.04, "square", 0.045); } // click / hold tap
+        else if (kind === "hold") return playTone(850, delay, 0.028, "triangle", 0.07, 1260, 0.018);
+        else if (kind === "releaseHold") return playTone(540, delay, 0.024, "sine", 0.046, 320, 0.017);
+        else { return playTone(1300, delay, 0.04, "square", 0.045); } // generic click
       } catch (_) {}
     }
+
+    const CARD_CUE_GAP = 0.03;
+    const MAX_CARD_CUE_DELAY = 0.18;
+    let cardHoldCues = [];
+
+    function playCardHoldCue(wasHeld, contact = null) {
+      if (!appState.soundOn) return;
+      if (contact && (!audioCtx || (!window.VpTrainerDevice && audioCtx.state !== "running"))) return;
+      const now = audioCtx?.currentTime ?? 0;
+      cardHoldCues = cardHoldCues.filter(cue => cue.startTime + CARD_CUE_GAP > now);
+      const lastCue = cardHoldCues[cardHoldCues.length - 1];
+      const delay = lastCue ? lastCue.startTime + CARD_CUE_GAP - now : 0;
+      // Keep feedback in order across fingers, with a short limit on retrace backlog.
+      if (delay > MAX_CARD_CUE_DELAY) return;
+      const cue = playSound(wasHeld ? "releaseHold" : "hold", delay);
+      if (cue) cardHoldCues.push({ ...cue, contact });
+    }
+
+    function stopPendingCardHoldCues(contact) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      cardHoldCues = cardHoldCues.filter(cue => {
+        if (contact && cue.contact !== contact) return true;
+        if (audioCtx.state === "running" && cue.startTime <= now) return true;
+        cue.oscillator.stop(now);
+        return false;
+      });
+    }
+
     function renderSoundToggle() {
       if (!el.soundToggleBtn) return;
       el.soundToggleBtn.textContent = appState.soundOn ? "SOUND ON" : "SOUND OFF";
@@ -4778,7 +4939,7 @@
 
     function newCardContact(event, index) {
       const start = { x: event.clientX, y: event.clientY };
-      return { start, last: start, cardIndex: index, sweeping: false, ticks: [] };
+      return { start, last: start, cardIndex: index, sweeping: false };
     }
 
     function measureCardBounds() {
@@ -4801,9 +4962,7 @@
       }
       const contact = newCardContact(event, index);
       cardStroke.contacts.set(event.pointerId, contact);
-      const tick = playSound("click");
-      if (tick) contact.ticks.push(tick);
-      updateHeldMask(heldMask ^ (1 << index));
+      applyCardHold(index);
     }
 
     function sampleCardSweep(contact, event, bounds, entries) {
@@ -4822,13 +4981,12 @@
         const box = bounds[index];
         if (index === contact.cardIndex || right < box.left || left >= box.right) continue;
         contact.cardIndex = index;
-        entries.mask ^= 1 << index;
-        entries.count++;
+        entries.push(1 << index);
       }
     }
 
     function crossedCards(contact, event, bounds) {
-      const entries = { mask: 0, count: 0 };
+      const entries = [];
       for (const sample of event.getCoalescedEvents?.() ?? []) {
         sampleCardSweep(contact, sample, bounds, entries);
       }
@@ -4838,34 +4996,20 @@
 
     function sweepCardContact(stroke, contact, event) {
       if (checked || currentHand !== stroke.hand) return;
-      const { mask, count } = crossedCards(contact, event, stroke.bounds);
-      playCardSweepTicks(contact, count);
-      updateHeldMask(heldMask ^ mask);
+      const entries = crossedCards(contact, event, stroke.bounds);
+      updateHeldMask(sweptHoldMask(heldMask, entries, contact));
     }
 
-    function playCardSweepTicks(contact, count) {
-      for (let i = 0; i < count; i++) playCardDragTick(contact);
-    }
-
-    function playCardDragTick(drag) {
-      if (!audioCtx || (!window.VpTrainerDevice && audioCtx.state !== "running")) return;
-      // Keep ticks in order when multiple pointer events cross cards quickly.
-      const lastTick = drag.ticks[drag.ticks.length - 1];
-      const delay = lastTick ? Math.max(0, lastTick.startTime + 0.03 - audioCtx.currentTime) : 0;
-      const tick = playSound("click", delay);
-      if (tick) drag.ticks.push(tick);
-    }
-
-    function stopPendingCardDragTicks(drag) {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      for (const { oscillator, startTime } of drag.ticks) {
-        // Keep the tick that started in this audio frame. Drop later notes.
-        if (audioCtx.state !== "running" || startTime > now) oscillator.stop(now);
+    function sweptHoldMask(mask, entries, contact) {
+      // A coalesced retrace can cross the same card twice before the next render.
+      for (const bit of entries) {
+        playCardHoldCue(Boolean(mask & bit), contact);
+        mask ^= bit;
       }
+      return mask;
     }
 
-    function previewMouseCardDrag(drag, event, withSound) {
+    function previewMouseCardDrag(drag, event, cueContact = drag) {
       const starting = !drag.sweeping;
       if (starting) {
         const dx = Math.abs(event.clientX - drag.start.x);
@@ -4875,16 +5019,14 @@
         drag.sweeping = true;
       }
       const entries = crossedCards(drag, event, drag.bounds);
-      if (starting) {
-        entries.mask ^= 1 << drag.startIndex;
-        entries.count++;
-      }
-      drag.previewMask ^= entries.mask;
+      if (starting) entries.unshift(1 << drag.startIndex);
+      const nextMask = sweptHoldMask(drag.previewMask, entries, cueContact);
+      const changedMask = drag.previewMask ^ nextMask;
+      drag.previewMask = nextMask;
       for (let i = 0; i < cardSlots.length; i++) {
         const bit = 1 << i;
-        if (entries.mask & bit) cardSlots[i].classList.toggle("held", Boolean(drag.previewMask & bit));
+        if (changedMask & bit) cardSlots[i].classList.toggle("held", Boolean(nextMask & bit));
       }
-      if (withSound) playCardSweepTicks(drag, entries.count);
       return true;
     }
 
@@ -4912,7 +5054,7 @@
       }
       const drag = mouseCardDrag;
       if (drag?.pointerId === event.pointerId &&
-          (event.buttons === 0 || checked || currentHand !== drag.hand || !previewMouseCardDrag(drag, event, true))) {
+          (event.buttons === 0 || checked || currentHand !== drag.hand || !previewMouseCardDrag(drag, event))) {
         finishMouseCardDrag();
       }
     });
@@ -4921,14 +5063,14 @@
       const drag = mouseCardDrag;
       if (!drag) return;
       mouseCardDrag = null;
-      stopPendingCardDragTicks(drag);
+      stopPendingCardHoldCues(drag);
       if (checked || currentHand !== drag.hand) return;
       if (event?.type !== "pointerup") {
         if (drag.sweeping) renderCards(0);
         return;
       }
       // The last card can appear only in the release sample on a quick swipe.
-      if (!previewMouseCardDrag(drag, event, false)) return;
+      if (!previewMouseCardDrag(drag, event, null)) return;
       if (drag.sweeping) updateHeldMask(drag.previewMask);
       else if (cardIndexAtPoint(event.clientX, event.clientY) === drag.startIndex) applyCardHold(drag.startIndex);
     }
@@ -4947,15 +5089,15 @@
         return;
       }
       stroke.contacts.delete(event.pointerId);
-      stopPendingCardDragTicks(contact);
+      stopPendingCardHoldCues(contact);
       if (!stroke.contacts.size) cardStroke = null;
     }
 
     function stopCardStroke(restoreHolds) {
+      stopPendingCardHoldCues();
       const stroke = cardStroke;
       if (!stroke) return;
       cardStroke = null;
-      for (const contact of stroke.contacts.values()) stopPendingCardDragTicks(contact);
       if (restoreHolds && !checked && currentHand === stroke.hand) updateHeldMask(stroke.startMask);
     }
 
@@ -5137,6 +5279,8 @@
     function renderGameMeta() {
       const pt = PAYTABLE_MAP[appState.gameId];
       el.activeGameSubtitle.textContent = pt.label;
+      el.compactGameSubtitle.textContent = pt.id === "stp_jacks" ? "Royal STP Jacks" :
+        pt.id === "custom" ? (appState.customStp ? "Custom STP" : "Custom Paytable") : pt.label;
       const p = pt.pay;
       const highlightQuads = pt.id === "stp_jacks";
       const quadTxt = (p.qA === p.q24 && p.q24 === p.q5K)
@@ -5716,8 +5860,9 @@
     }
 
     function applyCardHold(idx) {
-      playSound("click");
-      updateHeldMask(heldMask ^ (1 << idx));
+      const bit = 1 << idx;
+      playCardHoldCue(Boolean(heldMask & bit));
+      updateHeldMask(heldMask ^ bit);
     }
 
     function updateHeldMask(nextMask) {
@@ -6245,7 +6390,10 @@
       el.replayEmptyState.style.display = "none";
       updateModeVisibility();
       if (checked) {
-        renderHandGrade(gradeHold(currentHand, heldMask, ensureEvaluated()), retestOutcomeTag(saved.retestOutcome));
+        const grade = gradeHold(currentHand, heldMask, ensureEvaluated());
+        const explanation = renderHandGrade(grade, retestOutcomeTag(saved.retestOutcome));
+        // A legacy grade retains its credits but not its grading denomination.
+        if (!appState.lastHand) rememberLastHand([grade], explanation, null);
       } else {
         renderCards(0);
         setIdleVerdict();
@@ -6411,10 +6559,15 @@
       } else if (pairedQuizActive()) {
         if (firstPairHand()) {
           renderLockedPairHand();
-        } else showPairGrade(...currentPairGrades());
+        } else {
+          const [pair, a, b] = currentPairGrades();
+          const explanation = showPairGrade(pair, a, b);
+          if (!appState.lastHand) rememberLastHand([a, b], explanation, null);
+        }
       } else {
         const grade = gradeHold(currentHand, heldMask, ensureEvaluated());
-        renderHandGrade(grade, "");
+        const explanation = renderHandGrade(grade, "");
+        if (!appState.lastHand) rememberLastHand([grade], explanation, null);
       }
       updateCheckButton();
       syncEvPanel();
@@ -7366,6 +7519,7 @@
         `<tr><th scope="row">Your hold</th><td>${yoursA}</td><td>${yoursB}</td></tr>` +
         `<tr><th scope="row">Your EV loss</th><td>${cost(a)}</td><td>${cost(b)}</td></tr></tbody></table>` +
         renderPairShift(holdA, holdB, a.bestRow, aOnB, bOnA, b.bestRow) + `</div>`;
+      return { title: "Single-discard comparison", detail: explanation, rule };
     }
 
     function renderPairShift(holdA, holdB, aBefore, aAfter, bBefore, bAfter) {
@@ -7390,7 +7544,8 @@
       const [pair, a, b] = currentPairGrades();
       recordGrade(a);
       recordGrade(b);
-      showPairGrade(pair, a, b);
+      const explanation = showPairGrade(pair, a, b);
+      rememberLastHand([a, b], explanation);
       playSound(a.correct && b.correct ? "correct" : "wrong");
       if (!a.correct || !b.correct) notifyMistake();
       refreshAfterGrade();
@@ -7412,10 +7567,11 @@
     }
 
     function showPairGrade(pair, a, b) {
-      renderPairReview(pair, a, b);
+      const explanation = renderPairReview(pair, a, b);
       const bestHighlight = b.correct ? b.userRow.mask : b.bestRow.mask;
       const wrongHold = b.userRow.mask & ~bestHighlight;
       renderCards(bestHighlight, b.close ? 0 : wrongHold, b.close ? wrongHold : 0);
+      return explanation;
     }
 
     function handleCheckOrNext() {
@@ -7464,7 +7620,8 @@
       }
       checked = true;
       const retestOutcome = savedMistake && !retestEntry ? "wager" : recordDrillOutcome(grade, retestEntry);
-      renderHandGrade(grade, retestOutcomeTag(retestOutcome));
+      const explanation = renderHandGrade(grade, retestOutcomeTag(retestOutcome));
+      rememberLastHand([grade], explanation);
       playSound(correct ? "correct" : close ? "close" : "wrong");
       if (!correct) notifyMistake();
       refreshAfterGrade(retestOutcome);
@@ -7502,6 +7659,67 @@
         renderCards(bestRow.mask, close ? 0 : wrongHold, close ? wrongHold : 0);
       }
       el.verdictBox.scrollTop = 0;
+      return explanation;
+    }
+
+    function rememberLastHand(grades, { title, detail, rule = "" }, denom = appState.denom) {
+      const { gameId, mode, coins, customStp } = appState;
+      appState.lastHand = {
+        gameId, mode, coins, denom, customStp: gameId === "custom" && customStp,
+        customPays: gameId === "custom" ? Array.from(machinePayVector()) : null,
+        title, detail, rule,
+        results: grades.map(grade => ({
+          cards: grade.hand.slice(),
+          userMask: grade.userRow.mask,
+          bestMask: grade.correct ? grade.userRow.mask : grade.bestRow.mask,
+          userCredits: evPayoutCredits(grade.userRow.ev),
+          bestCredits: evPayoutCredits(grade.evaluation.bestEv),
+          outcome: grade.correct ? "correct" : grade.close ? "close" : "incorrect"
+        }))
+      };
+      el.lastHandBtn.hidden = false;
+    }
+
+    function lastHandEvAmount(credits, denom) {
+      const dollars = denom === null ? "" : `<strong>${evCurrency.format(credits * denom)} / hand</strong>`;
+      return `${dollars}${credits.toFixed(6)} credits / hand`;
+    }
+
+    function lastHandResultMarkup(result, denom, label) {
+      const { cards, outcome, userMask, bestMask, userCredits, bestCredits } = result;
+      const images = cards.map(card => `<img src="${cardImageSrc(card)}" alt="${cardName(card)}" width="240" height="349">`).join("");
+      return `<article class="last-hand-result"><h3>${label}${LAST_HAND_OUTCOMES.get(outcome)}</h3>` +
+        `<div>Dealt</div><div class="last-hand-cards" role="group" aria-label="Dealt cards">${images}</div>` +
+        `<dl class="last-hand-choices">` +
+        `<div><dt>Your hold</dt><dd>${handLabel(maskToCards(cards, userMask))}</dd>` +
+        `<dt>Your EV</dt><dd>${lastHandEvAmount(userCredits, denom)}</dd></div>` +
+        `<div><dt>Best hold</dt><dd>${handLabel(maskToCards(cards, bestMask))}</dd>` +
+        `<dt>Best EV</dt><dd>${lastHandEvAmount(bestCredits, denom)}</dd></div>` +
+        `</dl></article>`;
+    }
+
+    function renderLastHandReview(review) {
+      const { gameId, mode, coins, denom, customStp, customPays, results, title, detail, rule } = review;
+      const game = gameId === "custom" ? (customStp ? "Custom Super Triple Play" : "Custom Paytable") :
+        gameId === "stp_jacks" ? "Royal Caribbean STP Jacks" : PAYTABLE_MAP[gameId].label;
+      const wager = `${coins} ${coins === 1 ? "coin" : "coins"}`;
+      const denomination = denom === null ? "Original denomination unavailable" : `${wagerMoney(denom)} per coin`;
+      el.lastHandReview.querySelector("#lastHandContext").textContent =
+        `${LAST_HAND_MODES.get(mode)} · ${game} · ${wager} · ${denomination}`;
+      el.lastHandReview.querySelector("#lastHandResults").innerHTML = results.map((result, i) =>
+        lastHandResultMarkup(result, denom, results.length === 2 ? (i === 0 ? "Hand A · " : "Hand B · ") : "")).join("");
+      el.lastHandReview.querySelector("#lastHandExplanation").textContent = `${title}. ${detail}`;
+      const remember = el.lastHandReview.querySelector("#lastHandRemember");
+      remember.querySelector("span").textContent = rule;
+      remember.hidden = !rule;
+      const pays = el.lastHandReview.querySelector("#lastHandPays");
+      pays.hidden = !customPays;
+      pays.open = false;
+      if (customPays) {
+        const categories = ["High pair", "Two pair", "Trips", "Straight", "Flush", "Full house", "Four 5s–Ks",
+          "Four 2s–4s", "Four aces", "Straight flush", "Royal flush"];
+        pays.querySelector("p").textContent = categories.map((name, i) => `${name} ${customPays[i]}`).join(" · ") + " credits";
+      }
     }
 
     // =========================================================================
@@ -7594,7 +7812,7 @@
     el.checkBtn.addEventListener("blur", () => {
       handActionSpace = null;
     });
-    const reviewPanels = [el.holdExplanation, el.pairReview];
+    const reviewPanels = [el.holdExplanation, el.pairReview, el.lastHandReview];
     let reviewReturnFocus = null;
     el.verdictBox.addEventListener("click", event => {
       const showEvs = event.target.closest("[data-show-hold-evs]");
@@ -7606,6 +7824,11 @@
       if (opener) openHandReview(opener);
     });
     el.checkerWhyBtn.addEventListener("click", () => openHandReview(el.checkerWhyBtn));
+    el.lastHandBtn.addEventListener("click", () => {
+      if (!appState.lastHand) return;
+      renderLastHandReview(appState.lastHand);
+      openHandReview(el.lastHandBtn);
+    });
     function openHandReview(opener) {
       const panel = opener && document.getElementById(opener.dataset.review);
       if (!reviewPanels.includes(panel) || panel.open) return;
@@ -7950,7 +8173,8 @@
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const boundary = e.shiftKey ? first : last;
-      if (document.activeElement !== boundary) return;
+      const active = document.activeElement;
+      if (!first || (active !== boundary && focusable.includes(active))) return;
       e.preventDefault();
       (e.shiftKey ? last : first).focus();
     }
@@ -8038,6 +8262,7 @@
       saveState();
       renderSoundToggle();
       if (appState.soundOn) playSound("click");
+      else stopPendingCardHoldCues();
     });
     el.resetStatsBtn.addEventListener("click", () => {
       armConfirm(el.resetStatsBtn, () => {
@@ -8135,6 +8360,7 @@
     // =========================================================================
     // 10. INITIALIZATION & SELF-TEST
     // =========================================================================
+    el.lastHandBtn.hidden = !appState.lastHand;
     renderSoundToggle();
     renderGameMeta();
     renderModeTabs();

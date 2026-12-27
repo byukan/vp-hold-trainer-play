@@ -26,6 +26,12 @@ For the cabinet styling, inspect the title, EV and Why, the full five-card row, 
 
 For card sizing, measure the visible face and tap slot separately on the same hand in the previous and current builds. Test a compact and a regular portrait screen, including the outside edges of the first and last cards. Verify single taps and check that each internal gap belongs to the preceding slot, up to the next face's leading edge. Check stable card and Draw positions from Hold through grading, with the EV and short Why visible above the hand. Repeat the inspection in landscape and with enlarged text.
 
+On the exact 1.8.18 control and candidate, compare the same five-card layouts on compact and tall phones. Measure visible card faces, tap targets, and Draw. Require a modest upward move in tall portrait with the card and control sizes preserved. Inspect the bottom spacing and first fold before any automated scroll. Exercise Hold, Draw, and an immediate new Deal at the lifted coordinates. Include the viewport boundary, landscape, and text enlargement.
+
+Hold and release a card by tap, swipe re-entry, and keyboard. Check that committed changes play two distinct cues through the app's audio output and that lifting without a state change stays silent. Turn sound off in Settings and repeat the actions. Check that muted gestures still change the correct Hold and that the preference survives reload.
+
+Grade a known hand, immediately tap Deal, and open Last Hand from the new hand. Check the original five cards, the player's hold, the best hold, and the EV and Why against the completed grade. Dismiss with the visible control, Escape, and Android Back where available. The current cards, Hold selections, wager, and progress must remain in place. Reopen offline or reload and check the saved review and active hand. Test the dialog by keyboard and with compact and enlarged text.
+
 For a deck artwork change, decode the full embedded 52-card set from the release HTML and compare it with the checked-in card generator. Verify the ranks and all four suits, including the ace treatments and red and black contrast. Capture the same five-card fixture before and after on a compact and standard phone viewport. Check that the faces fit, all card tap targets work, and the row and action stay in place through grading.
 
 With an unfinished Quiz saved, confirm the menu offers Resume for that round. Use Resume and verify the original hand, holds, wager, and position. Return to the menu, then tap an available Quiz title. The first selection starts at the first hand with a fresh round. Exercise ordinary, paired, and Cross Trainer selections and verify that a rejected setup preserves the saved round.
@@ -73,10 +79,13 @@ uv run --python 3.12 --with playwright==1.58.0 playwright install chromium webki
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.6/index.html -o "$evidence/zoomable-1.8.6.html"
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.16/index.html -o "$evidence/hold-baseline-1.8.16.html"
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.17/index.html -o "$evidence/deal-baseline-1.8.17.html"
+curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.18/index.html -o "$evidence/practice-baseline-1.8.18.html"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/hold-baseline-1.8.16.html" --browser-selection-parity-baseline --evidence "$evidence/web-selection-parity-baseline"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/deal-baseline-1.8.17.html" --rapid-deal-baseline --evidence "$evidence/web-rapid-deal-baseline"
+uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
+  "$evidence/practice-baseline-1.8.18.html" --finish-three-baseline --evidence "$evidence/web-finish-three-baseline"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py "$candidate" --evidence "$evidence/web-ui"
 uv run --python 3.12 --with playwright==1.58.0 python qa/verify_web_pinch.py \
   --baseline "$evidence/zoomable-1.8.6.html" --candidate "$candidate" --evidence "$evidence/web-pinch"
@@ -88,7 +97,7 @@ uv run --python 3.12 --with playwright==1.58.0 python qa/accessibility_audit.py 
   "$candidate" --axe "$axe" --allow-tested-viewport-lock --evidence "$evidence/accessibility"
 ```
 
-Each focused 1.8.16 or 1.8.17 browser control is expected to exit with status 1 and write six observed failures plus provenance. Continue after recording those results. The full candidate runs require zero failures. The packager invokes the Android release gate with both candidate browser reports, the current Android evidence, and the pinned historical receipts. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls. [Packaging commands](PACKAGE.md)
+Each focused control is expected to exit with status 1 and save provenance. The 1.8.16 Hold and 1.8.17 Deal controls record six expected failures each. The 1.8.18 control records 14 failures covering the former layout, missing Last Hand, and identical audio cues. Continue after recording those results. The full candidate runs require zero failures. The packager invokes the Android release gate with both candidate browser reports, the current Android evidence, and the pinned historical receipts. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls. [Packaging commands](PACKAGE.md)
 
 The axe audit retains the raw `meta-viewport` finding in default locked views. The supported release policy requires clean zoom-enabled scans at both phone sizes in both engines, plus the actual zoom and keyboard preference checks on both exact HTML copies. Review manual findings with rendered evidence and record the coverage in the release report.
 
