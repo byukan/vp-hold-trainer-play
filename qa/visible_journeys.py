@@ -402,8 +402,6 @@ def swipe_visible_cards(page: Page, start_index: int, end_index: int,
         if capture:
             page.screenshot(path=capture)
         assert_held_cards(cards, after_crossing, stage)
-        send("touchMove", [start])
-        assert_held_cards(cards, after_crossing, "Revisiting cards in the same swipe")
         send("touchEnd", [])
     assert_held_cards(cards, after_crossing, "After lifting")
 
@@ -434,25 +432,8 @@ def two_finger_card_swipe(page: Page, evidence: Path) -> None:
             assert_saved_hold(page, 31, checked=False, grades=0)
             send("touchEnd", [ends[first_lift]])
             assert_held_cards(cards, all_cards, "After the first finger lifts")
-            send("touchMove", [starts[1 - first_lift]])
-            assert_held_cards(cards, all_cards, "While the remaining finger revisits held cards")
             send("touchEnd", [])
         assert_held_cards(cards, all_cards, "After both fingers lift")
-    restore_deal(page, hand, 0)
-    cards = card_buttons(page)
-    starts = [contact_on(cards.first, 0), contact_on(cards.last, 1)]
-    second_card = contact_on(cards.nth(1), 0)
-    returned = contact_on(cards.nth(1), 1)
-    with card_contacts(page) as send:
-        send("touchStart", starts)
-        send("touchMove", [second_card, starts[1]])
-        assert_held_cards(cards, [0, 1, 4], "Before the leading finger lifts")
-        send("touchEnd", [second_card])
-        send("touchMove", [returned])
-        assert_held_cards(cards, all_cards, "When the remaining finger crosses unvisited and already-visited cards")
-        page.screenshot(path=evidence / "continued-after-one-lift.png")
-        send("touchEnd", [])
-    assert_held_cards(cards, all_cards, "After the continued swipe")
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
     expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_visible()
     assert_saved_hold(page, 31, checked=True, grades=1)
@@ -478,6 +459,107 @@ def mixed_card_swipe(page: Page, evidence: Path) -> None:
     assert_held_cards(card_buttons(page), [0, 1, 3, 4])
 
 
+def retrace_card_swipe(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 16)
+    cards = card_buttons(page)
+    second, third = (contact_on(cards.nth(index), 0) for index in (1, 2))
+    with card_contacts(page) as send:
+        send("touchStart", [second])
+        assert_held_cards(cards, [1, 4], "Before the first crossing")
+        send("touchMove", [third])
+        assert_held_cards(cards, [1, 2, 4], "After entering the third card")
+        send("touchMove", [{**third, "x": third["x"] + 10}])
+        assert_held_cards(cards, [1, 2, 4], "Moving within the same card")
+        send("touchMove", [second])
+        page.screenshot(path=evidence / "retrace-still-down.png")
+        assert_held_cards(cards, [2, 4], "During the same-contact return")
+        send("touchEnd", [])
+    assert_held_cards(cards, [2, 4], "After lifting from the return")
+    assert_saved_hold(page, 20, checked=False, grades=0)
+    swipe_visible_cards(page, 2, 1, [4], [1, 4])
+    assert_saved_hold(page, 18, checked=False, grades=0)
+    page.reload()
+    assert_held_cards(cards, [1, 4], "After reopening the hand")
+
+
+def independent_card_reentry(page: Page, evidence: Path) -> None:
+    for lift_first, destination, selected in ((0, 0, [2, 3, 4]), (1, 4, [0, 1, 2])):
+        restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
+        cards = card_buttons(page)
+        starts = [contact_on(cards.first, 0), contact_on(cards.last, 1)]
+        crossed = [contact_on(cards.nth(1), 0), contact_on(cards.nth(3), 1)]
+        survivor = contact_on(cards.nth(destination), 1 - lift_first)
+        with card_contacts(page) as send:
+            send("touchStart", [starts[0]])
+            assert_held_cards(cards, [0], "Before putting the second finger down")
+            send("touchStart", starts)
+            assert_held_cards(cards, [0, 4], "Before moving either finger")
+            send("touchMove", crossed)
+            assert_held_cards(cards, [0, 1, 3, 4], "After both fingers move inward")
+            send("touchEnd", [crossed[lift_first]])
+            assert_held_cards(cards, [0, 1, 3, 4], "After lifting one finger")
+            send("touchMove", [survivor])
+            page.screenshot(path=evidence / f"surviving-finger-{lift_first}.png")
+            assert_held_cards(cards, selected, "After the surviving finger moves")
+            send("touchEnd", [])
+        assert_held_cards(cards, selected, "After both fingers lift")
+        assert_saved_hold(page, sum(1 << index for index in selected), checked=False, grades=0)
+
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_visible()
+    assert_saved_hold(page, 7, checked=True, grades=1)
+
+
+def same_card_contacts(page: Page, evidence: Path) -> None:
+    for initially_held in (False, True):
+        restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 2 if initially_held else 0)
+        cards = card_buttons(page)
+        center = contact_on(cards.nth(1), 0)
+        first = {**center, "x": center["x"] - 12}
+        second = {**center, "id": 1, "x": center["x"] + 12}
+        third = contact_on(cards.nth(2), 1)
+        expected = [1, 2] if initially_held else [2]
+        with card_contacts(page) as send:
+            send("touchStart", [first])
+            assert_held_cards(cards, [] if initially_held else [1], "After the first contact")
+            send("touchStart", [first, second])
+            page.screenshot(path=evidence / f"same-card-both-down-{int(initially_held)}.png")
+            assert_held_cards(cards, [1] if initially_held else [], "After a second contact on the same card")
+            send("touchMove", [first, third])
+            assert_held_cards(cards, expected, "After only the second contact moves")
+            send("touchEnd", [first])
+            assert_held_cards(cards, expected, "After lifting the stationary contact")
+            send("touchEnd", [])
+        assert_held_cards(cards, expected, "After both contacts lift")
+        assert_saved_hold(page, 6 if initially_held else 4, checked=False, grades=0)
+
+
+def active_card_swipe_outside_row(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 0)
+    cards = card_buttons(page)
+    second, fourth = (contact_on(cards.nth(index), 0) for index in (1, 3))
+    box = cards.nth(1).bounding_box()
+    assert box and box["y"] > 20
+    above_second = {**second, "y": box["y"] - 18}
+    above_fourth = {**fourth, "y": above_second["y"]}
+    assert page.evaluate("p => !document.elementFromPoint(p.x, p.y)?.closest('#cardsGrid, button')", above_second)
+    with card_contacts(page) as send:
+        send("touchStart", [above_second])
+        send("touchMove", [fourth])
+        assert_held_cards(cards, [], "A contact that started above the row")
+        send("touchEnd", [])
+        send("touchStart", [second])
+        send("touchMove", [above_second])
+        assert_held_cards(cards, [1], "Leaving the row in the same card column")
+        send("touchMove", [above_fourth])
+        assert_held_cards(cards, [1, 2, 3], "Moving across columns above the row")
+        send("touchMove", [fourth])
+        assert_held_cards(cards, [1, 2, 3], "Returning to the row in the same card column")
+        send("touchEnd", [])
+    assert_saved_hold(page, 14, checked=False, grades=0)
+    page.screenshot(path=evidence / "continued-outside-row.png")
+
+
 def mouse_and_keyboard_holds(page: Page, evidence: Path) -> None:
     restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 21)
     cards = card_buttons(page)
@@ -488,15 +570,15 @@ def mouse_and_keyboard_holds(page: Page, evidence: Path) -> None:
     page.mouse.move(end["x"], end["y"])
     page.mouse.move(start["x"], start["y"])
     page.mouse.up()
-    assert_held_cards(cards, [0, 1, 3, 4], "After a mouse swipe")
+    assert_held_cards(cards, [0, 1, 2, 4], "After a mouse swipe retraces its path")
     cards.nth(1).press("Space")
-    assert_held_cards(cards, [0, 3, 4], "After keyboard release")
-    assert_saved_hold(page, 25, checked=False, grades=0)
+    assert_held_cards(cards, [0, 2, 4], "After keyboard release")
+    assert_saved_hold(page, 21, checked=False, grades=0)
     cards.nth(1).click()
-    assert_held_cards(cards, [0, 1, 3, 4], "After a mouse click")
-    assert_saved_hold(page, 27, checked=False, grades=0)
+    assert_held_cards(cards, [0, 1, 2, 4], "After a mouse click")
+    assert_saved_hold(page, 23, checked=False, grades=0)
     page.reload()
-    assert_held_cards(cards, [0, 1, 3, 4], "After restoring the saved hand")
+    assert_held_cards(cards, [0, 1, 2, 4], "After restoring the saved hand")
     page.screenshot(path=evidence / "mouse-and-keyboard-holds.png")
 
 
@@ -1111,11 +1193,26 @@ def wider_portrait_cards(page: Page, evidence: Path) -> None:
     assert all(art >= box["width"] - 2.1 for art, box in zip(art_widths, boxes))
     page.screenshot(path=evidence / "wider-cards-ready.png")
 
-    # A gutter stays inactive. Both ends of each wider face hit only that card.
+    # Inside the playable row, a visual gutter belongs to the card on its left.
     y = boxes[0]["y"] + boxes[0]["height"] / 2
     for i, box in enumerate(boxes[:-1]):
-        page.touchscreen.tap(box["x"] + box["width"] + gaps[i] / 2, y)
-    expect(page.locator("#cardsGrid .held")).to_have_count(0)
+        for offset in (0.75, gaps[i] / 2, gaps[i] - 0.75):
+            x = box["x"] + box["width"] + offset
+            page.touchscreen.tap(x, y)
+            assert_held_cards(slots, [i], f"Touch in gutter {i + 1}")
+            page.touchscreen.tap(x, y)
+            assert_held_cards(slots, [], f"Second touch in gutter {i + 1}")
+    second = boxes[1]
+    center = second["x"] + second["width"] / 2
+    page.touchscreen.tap(center, second["y"] - 15)
+    assert_held_cards(slots, [], "Outside the upper card tap band")
+    page.touchscreen.tap(center, second["y"] - 13)
+    assert_held_cards(slots, [1], "Inside the upper card tap band")
+    page.touchscreen.tap(center, second["y"] - 13)
+    assert_held_cards(slots, [], "Second touch in the upper card tap band")
+    page.touchscreen.tap(center, second["y"] + second["height"] + 1.5)
+    assert_held_cards(slots, [], "Just below the card face")
+    expect(draw).to_be_visible()
     for index, box in enumerate(boxes):
         page.touchscreen.tap(box["x"] + 2, y)
         expect(slots.nth(index)).to_have_attribute("aria-pressed", "true")
@@ -1490,9 +1587,16 @@ def main() -> int:
     profiles.add_argument("--portrait-only", dest="profile", action="store_const", const="portrait-only")
     profiles.add_argument("--hold-gesture-baseline", dest="profile", action="store_const", const="hold-gesture-baseline",
                           help="Run the two Hold regressions against the previous release.")
+    profiles.add_argument("--browser-selection-parity-baseline", dest="profile", action="store_const",
+                          const="browser-selection-parity-baseline",
+                          help="Run the observed Perfect Draw selection cases against the trainer.")
     parser.set_defaults(profile="full")
     args = parser.parse_args()
     portrait_only = args.profile == "portrait-only"
+    focused = {
+        "hold-gesture-baseline": plan.GESTURE_REGRESSION_CASES,
+        "browser-selection-parity-baseline": plan.SELECTION_PARITY_REGRESSION_CASES,
+    }.get(args.profile)
     expect.set_options(timeout=1800)
     dest = args.evidence.resolve()
     dest.mkdir(parents=True, exist_ok=True)
@@ -1509,8 +1613,8 @@ def main() -> int:
             for engine_name in plan.ENGINES:
                 engine = getattr(playwright, engine_name)
                 browser = engine.launch()
-                if args.profile == "hold-gesture-baseline":
-                    collect_detail_cases(browser, url, dest, checks, plan.GESTURE_REGRESSION_CASES)
+                if focused:
+                    collect_detail_cases(browser, url, dest, checks, focused)
                     browser.close()
                     continue
                 shapes = plan.PORTRAIT if portrait_only else plan.PORTRAIT + plan.LANDSCAPE + plan.DESKTOP
@@ -1539,9 +1643,9 @@ def main() -> int:
     results.with_suffix(".provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     failures = sum(check["result"] == "FAIL" for check in checks)
     print(f"{len(checks) - failures} passed, {failures} failed")
-    if args.profile == "hold-gesture-baseline":
+    if focused:
         expected = {plan.name(engine, width, height, label) for engine in plan.ENGINES
-                    for width, height, label, _ in plan.GESTURE_REGRESSION_CASES}
+                    for width, height, label, _ in focused}
         if len(checks) != len(expected) or {check["name"] for check in checks} != expected:
             raise RuntimeError("The baseline suite did not run all Hold regression cases")
     elif not failures and not portrait_only and {check["name"] for check in checks} != plan.plan_names():

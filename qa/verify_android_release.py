@@ -9,8 +9,9 @@ from zipfile import ZipFile
 
 import visible_plan as plan
 from verify_hold_gestures import (
-    HOLD_GESTURE_REPORTS, expected_browser_failures, requires_hold_gesture_results,
-    verify_browser_hold_baseline, verify_native_hold_strokes,
+    BROWSER_BASELINE_REPORT, HOLD_GESTURE_REPORTS, PARITY_BASELINE_APK, SELECTION_PARITY_REPORTS,
+    expected_browser_failures, requires_hold_gesture_results, requires_selection_parity,
+    verify_browser_hold_baseline, verify_historical_hold_reports, verify_native_hold_strokes,
 )
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
@@ -18,14 +19,22 @@ PREVIOUS_ANDROID_RELEASES = {
     "1.8.14": ("1.8.13", "684e58a6f0c8b851f7bd0de30ed3bae1724e97706e42ea08fdf42ce9eb39a9d9"),
     "1.8.15": ("1.8.14", "f10249ef44aff30c5b2f116d96c7b87b9ab60f5084071d749a64fe9a18ded85d"),
     "1.8.16": ("1.8.15", "d1ea0ef243eca403fbe919c3168d58c8124ee7467912fec4cb0e916095867c61"),
+    "1.8.17": ("1.8.16", PARITY_BASELINE_APK),
 }
 NATIVE_GESTURE_REPORT = "native-gesture-result.json"
 NATIVE_GESTURE_RUNNER = "audit_native_press_drag.py"
 NATIVE_GESTURE_CASES = (
     "firstPressBeforeRelease", "simultaneousPresses", "dragTouchesEveryCard",
     "leftEdgeDragHoldsWithoutBack", "rightEdgeDragHoldsWithoutBack", "backOutsideRow",
-    "gutterStartLeavesHandUnchanged",
 )
+NATIVE_MOTION_MASKS = {
+    "atEightCssPixels": 1,
+    "pastEightCssPixels": 3,
+    "onePhysicalPixelWhileActive": 3,
+    "moveIntoNextSlotAboveRow": 3,
+    "liftIntoNextSlotWithoutMove": 1,
+    "liftIntoNextSlotAfterActivation": 1,
+}
 AXE_TAGS = {"wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"}
 ACCESSIBILITY_STATES = (
     "trainer-ready", "trainer-graded", "why-review", "ev-chart", "settings", "settings-zoom-enabled",
@@ -65,20 +74,50 @@ def verify_native_gesture_results(report: Path, candidate_sha: str, prior_sha: s
     require(type(results.get("sdkInt")) is int and results["sdkInt"] >= 29 and
             isinstance(webview, str) and bool(webview.strip()),
             "Android touchscreen evidence must identify an API 29+ runtime and its WebView version.")
-    cases = NATIVE_GESTURE_CASES
+    parity = requires_selection_parity(version)
+    gutter_case = "gutterStartSelectsPrecedingCard" if parity else "gutterStartLeavesHandUnchanged"
+    cases = (*NATIVE_GESTURE_CASES, gutter_case)
+    if parity:
+        cases += ("aboveRowStartLeavesHandUnchanged", "preciseSlotTransitionAndLiftRules")
     if version == "1.8.15":
         cases += ("unchangedRowGeometry", "baselineLeftEdgeNavigatesBack")
-    if version == "1.8.16":
+    if version in ("1.8.16", "1.8.17"):
         cases += ("unchangedRowGeometry", "baselineEdgeAlreadyProtected")
     failures = [name for name in cases if results.get(name) is not True]
     require(not failures, f"The Android touchscreen evidence must pass every case. Unverified: {', '.join(failures)}.")
-    if version in ("1.8.15", "1.8.16"):
+    if version in ("1.8.15", "1.8.16", "1.8.17"):
         verify_touch_release_geometry(results)
-    if version == "1.8.16":
+    if version in ("1.8.16", "1.8.17"):
         baseline = results.get("cases", {}).get("baselineLeftEdge", {})
         require(results.get("baselineLeftEdgeNavigatesBack") is False and
                 baseline.get("foregroundAfter") == "com.vphold.trainer.ev" and baseline.get("heldMask") == 31,
-                "The signed 1.8.15 control must demonstrate the existing Android edge protection.")
+                "The signed predecessor must demonstrate the existing Android edge protection.")
+    if parity:
+        gutters = results.get("cases", {}).get("gutter", {})
+        require(gutters.get("gapTapMasks") == [1, 2, 4, 8] and
+                gutters.get("edgeOfFollowingCardMasks") == [2, 4, 8, 16] and gutters.get("heldMask") == 31,
+                "Android gap taps must select the preceding slots, and a gap-start drag must hold each crossed card.")
+        outside = results.get("cases", {}).get("dragFromAbove", {})
+        require(type(outside.get("heldMask")) is int and outside["heldMask"] == 0 and
+                outside.get("foregroundAfter") == "com.vphold.trainer.ev",
+                "A native drag starting above the row must leave all cards unheld and the trainer open.")
+        verify_native_card_motion(results, runner)
+
+
+def verify_native_card_motion(results: dict, runner: Path) -> None:
+    input_source = runner.with_name("NativeTapSequence.java")
+    require(input_source.is_file() and results.get("tapSourceSha256") == sha256(input_source.read_bytes()).hexdigest(),
+            "The native precision evidence must identify the current touchscreen path helper.")
+    precision = results.get("cases", {}).get("precisionCardMotion", {})
+    paths = precision.get("paths", {})
+    require(isinstance(paths, dict) and paths.keys() == NATIVE_MOTION_MASKS.keys(),
+            "Android precision evidence must record every threshold, active slot, and lift path.")
+    for case, expected in NATIVE_MOTION_MASKS.items():
+        path = paths[case]
+        require(isinstance(path, dict) and type(path.get("heldMask")) is int and path["heldMask"] == expected
+                and isinstance(path.get("points"), list) and len(path["points"]) >= 2
+                and isinstance(path.get("trace"), str) and bool(path["trace"].strip()),
+                f"Android precision path {case} must finish with Hold mask {expected}.")
 
 
 def verify_touch_release_geometry(results: dict) -> None:
@@ -94,7 +133,7 @@ def verify_touch_release_geometry(results: dict) -> None:
             "The Android touchscreen proof must also measure unchanged Draw bounds.")
 
 
-def verify_browser_results(html: bytes, report: Path, *, hold_gestures: bool = False) -> None:
+def verify_browser_results(html: bytes, report: Path, version: str) -> None:
     sidecar = report.with_suffix(".provenance.json")
     require(sidecar.is_file(), f"Missing browser report provenance {sidecar}. Rerun the full visible-journey suite.")
     provenance = json.loads(sidecar.read_text())
@@ -118,9 +157,10 @@ def verify_browser_results(html: bytes, report: Path, *, hold_gestures: bool = F
     names = {check["name"] for check in checks}
     require(len(names) == len(checks) and names == plan.plan_names(),
             "The browser report must include every planned Chromium and WebKit case exactly once.")
-    if hold_gestures:
-        require(expected_browser_failures().keys() <= names,
-                "The browser report must also include both Hold regression journeys in each engine.")
+    if requires_hold_gesture_results(version):
+        parity = requires_selection_parity(version)
+        require(expected_browser_failures(selection_parity=parity).keys() <= names,
+                "The browser report must include the required Hold regression journeys in each engine.")
 
 
 def verify_accessibility_results(html: bytes, path: Path) -> None:
@@ -161,9 +201,27 @@ def verify_gesture_results(args, version: str, apk_sha: str, prior_sha: str) -> 
     if requires_hold_gesture_results(version):
         require(all(getattr(args, flag[2:].replace("-", "_")) is not None for flag in HOLD_GESTURE_REPORTS),
                 "Supply the browser Hold baseline and both Android API 34 and 36 Hold comparisons.")
-        verify_browser_hold_baseline(args.browser_hold_gesture_baseline)
-        verify_native_hold_strokes(args.native_stroke_baseline, args.native_stroke_results, apk_sha, sdk=34)
-        verify_native_hold_strokes(args.native_api36_stroke_baseline, args.native_api36_stroke_results, apk_sha, sdk=36)
+        if requires_selection_parity(version):
+            verify_selection_parity_results(args, apk_sha)
+        else:
+            verify_browser_hold_baseline(args.browser_hold_gesture_baseline)
+            verify_native_hold_strokes(args.native_stroke_baseline, args.native_stroke_results, apk_sha, sdk=34)
+            verify_native_hold_strokes(args.native_api36_stroke_baseline, args.native_api36_stroke_results, apk_sha, sdk=36)
+
+
+def verify_selection_parity_results(args, apk_sha: str) -> None:
+    require(all(getattr(args, flag[2:].replace("-", "_")) is not None for flag in SELECTION_PARITY_REPORTS),
+            "Supply the browser selection parity baseline and both Android API 34 and 36 parity comparisons.")
+    historical = {name: getattr(args, flag[2:].replace("-", "_")) for flag, name in HOLD_GESTURE_REPORTS.items()}
+    historical[Path(BROWSER_BASELINE_REPORT).with_suffix(".provenance.json").name] = (
+        args.browser_hold_gesture_baseline.with_suffix(".provenance.json")
+    )
+    verify_historical_hold_reports(historical)
+    verify_browser_hold_baseline(args.browser_selection_parity_baseline, selection_parity=True)
+    verify_native_hold_strokes(args.native_selection_parity_baseline, args.native_selection_parity_results,
+                               apk_sha, sdk=34, selection_parity=True)
+    verify_native_hold_strokes(args.native_api36_selection_parity_baseline, args.native_api36_selection_parity_results,
+                               apk_sha, sdk=36, selection_parity=True)
 
 
 def verify_native_pinch(path: Path, apk_sha: str, version: str) -> None:
@@ -198,7 +256,7 @@ def main() -> None:
     parser.add_argument("--native-quiz-start-results", type=Path, required=True)
     parser.add_argument("--native-a11y-preferences-results", type=Path, required=True)
     parser.add_argument("--accessibility-results", type=Path, required=True)
-    for flag in HOLD_GESTURE_REPORTS:
+    for flag in (*HOLD_GESTURE_REPORTS, *SELECTION_PARITY_REPORTS):
         parser.add_argument(flag, type=Path)
     args = parser.parse_args()
 
@@ -208,7 +266,7 @@ def main() -> None:
         require(apk.read("assets/index.html") == html,
                 "The APK does not contain the HTML tested in the browser suite.")
 
-    verify_browser_results(html, args.browser_results, hold_gestures=requires_hold_gesture_results(version))
+    verify_browser_results(html, args.browser_results, version)
     verify_accessibility_results(html, args.accessibility_results)
 
     native = json.loads(args.native_results.read_text())

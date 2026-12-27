@@ -1,10 +1,10 @@
-# VP Hold Trainer 1.8.16
+# VP Hold Trainer 1.8.17
 
-[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.16)
+[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.17)
 
 On Android, keep the existing app installed, open the downloaded APK, and choose **Update** to keep your practice. To continue web practice, use the same browser and site address.
 
-The portrait cabinet gives the card faces and Hold targets more room. Touch a card to change its Hold immediately, or press two cards together. Drag across several cards to change each one once. Lift and drag across them again to reverse those selections. Tap Draw to grade the hand. The trainer checks all 32 holds and shows your EV, the best EV, and the short reason above the cards. **Why?** opens the full explanation. EV accuracy weights each decision by the value lost, and the streak counts consecutive optimal decisions.
+The portrait cabinet gives the card faces and Hold targets more room. Touch a card to change its Hold immediately, or press two cards together. Swipe across the row to change each card as you reach it. Drag back onto a card to change it again. Each finger changes the cards it touches independently. Tap Draw to grade the hand. The trainer checks all 32 holds and shows your EV, the best EV, and the short reason above the cards. **Why?** opens the full explanation. EV accuracy weights each decision by the value lost, and the streak counts consecutive optimal decisions.
 
 Tap any available Quiz title to start a fresh round immediately. Tap **Resume** to continue a saved round. The trainer also handles overlapping Hold and Draw taps, keeps the current Trainer and Replay hands when you switch views, and shows separate alternatives when holds tie for Best EV.
 
@@ -12,6 +12,6 @@ Use Settings to control single-key shortcuts. On the web, Settings also offers o
 
 Custom paytables with payouts only at max coins open at the playable wager. Hands with many tied holds keep the EV and short explanation readable.
 
-![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.16.png)
+![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.17.png)
 
 [Release checks](qa/RELEASE.md)

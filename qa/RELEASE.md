@@ -24,7 +24,7 @@ After grading, require the entire short Why above the cards without scrolling th
 
 For the cabinet styling, inspect the title, EV and Why, the full five-card row, and the primary action together. The portrait layout must keep the review above the hand and the cards and action near the bottom. Check that each card face stays readable, the held state has a visible label, and the Draw and Deal labels have sufficient contrast against the control. Capture matching old and new portrait views from the exact artifacts and inspect the rendered native screen as well.
 
-For card sizing, measure the visible face and tap area separately on the same hand in the previous and current builds. Test a compact and a regular portrait screen, including the outside edges of the first and last cards. Verify that a single tap holds the intended card and that a tap in the space between cards leaves the hand unchanged. Check stable card and Draw positions from Hold through grading, with the EV and short Why visible above the hand. Repeat the inspection in landscape and with enlarged text.
+For card sizing, measure the visible face and tap slot separately on the same hand in the previous and current builds. Test a compact and a regular portrait screen, including the outside edges of the first and last cards. Verify single taps and check that each internal gap belongs to the preceding slot, up to the next face's leading edge. Check stable card and Draw positions from Hold through grading, with the EV and short Why visible above the hand. Repeat the inspection in landscape and with enlarged text.
 
 For a deck artwork change, decode the full embedded 52-card set from the release HTML and compare it with the checked-in card generator. Verify the ranks and all four suits, including the ace treatments and red and black contrast. Capture the same five-card fixture before and after on a compact and standard phone viewport. Check that the faces fit, all card tap targets work, and the row and action stay in place through grading.
 
@@ -34,25 +34,28 @@ Exercise Deal → Hold → Draw and Deal → Draw in a single native touchscreen
 
 Send card down → Draw down → card up → Draw up with two simultaneous touchscreen contacts. Run the sequence in both browsers and in the exact signed Android candidate. The same hand must grade on the first Draw, use the committed hold, and increase the practice count exactly once. Signed 1.8.14 provides a passing comparison for the upgrade. Signed 1.8.8 reproduces the historical missed Draw.
 
-Start a touch just inside a card and check its Hold indicator before lifting. A drag starting in a gutter must leave the hand alone. Tap the visible HELD label to release that card. Verify that a Draw press released a few pixels beyond the button can still grade once, and that a release over a card or a canceled Draw leaves the grade pending. Run these checks on the browser and the exact signed APK.
+Start a touch just inside a card and check its Hold indicator before lifting. Verify that an internal gap can start a swipe and that a touch starting above the row leaves the hand alone even if the finger crosses cards later. Tap the visible HELD label to release that card. Verify that a Draw press released a few pixels beyond the button can still grade once, and that a release over a card or a canceled Draw leaves the grade pending. Run these checks on the browser and the exact signed APK.
 
 Enable Android gesture navigation on the isolated emulator. Start a real edge swipe inside the first card on the signed published predecessor and verify the existing edge protection. On the candidate, start at both screen edges beside the cards and verify the swipe changes the cards it touches while the trainer stays open. Start a matching swipe outside the row and verify Android still navigates back. Compare corresponding card bounds at the same display size. Before publishing, run the release gate below. It requires the full visible journeys and exact artifact evidence for native gestures, overlapping touches, practice retention, pinch protection, compact Quiz review, enlarged system text, keyboard preferences, and direct Quiz selection with a separate Resume path. [Android gesture navigation guidance](https://developer.android.com/develop/ui/views/touch-and-input/gestures/gesturenav)
 
 ## Hold interaction cases
 
-The Hold state changes as a finger lands on a card. Each card visited by a stroke changes once across all overlapping contacts until the last finger lifts. That includes cards crossed between movement samples. A new stroke can reverse the previous selection. An individual tap or keyboard action also changes a card. Published video poker instructions document press-and-drag for both Hold and Unhold. Accessible dragging guidance calls for a single-pointer alternative. [Atlantic Lottery's Ultimate X instructions](https://www.alc.ca/content/dam/alc/images/casino/ultimate-x-poker-triple-play/Ultimate%20X%20Poker%20Triple%20Play%20-%20How%20to%20Play%20-%20English.pdf#page=3) · [W3C dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
+The Hold state changes as a finger lands in a card slot. Each contact keeps its own last slot. Entering a different slot toggles that card, including when the contact returns through cards it visited earlier. A second contact can toggle a card while the first is still down. These selection rules were observed in Perfect Draw 2.10.0 from Google Play. Individual taps and keyboard actions remain available. [Perfect Draw on Google Play](https://play.google.com/store/apps/details?id=com.playsmarterloseless.perfectdrawvideopokercoach) · [W3C dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
+
+A swipe activates after horizontal motion exceeds eight CSS pixels. After activation, the horizontal coordinate chooses the slot even if the contact rises above the row. Lifting a finger only ends its contact. When the endpoint arrives only with lift-off, it leaves the existing selection in place.
 
 | Start and actions | Expected visible and saved state |
 | --- | --- |
 | With no holds, press the first and fifth cards together and move both fingers inward across their neighboring cards. Try both lift orders. | The first and fifth cards hold on contact. The second and fourth cards join them during the drag. All four remain held through each lift and the center card stays unheld. |
 | With only the fifth card held, swipe across the second and third cards, lift, and swipe back over both cards. | The first stroke holds both cards. The new stroke releases both and leaves the fifth card held. Draw grades that selection once. |
-| Hold the first and third cards, then drag from the first card across the fourth and retrace without lifting. | The first and third are released and the second and fourth are held. Retracing keeps that result. |
-| With no holds, start a two-contact drag and lift one finger while the other continues across cards already crossed by the first. | The gesture continues after the first lift. Each new card changes once and a visit from the remaining finger preserves any card already changed. |
+| Hold the first and third cards, then drag from the first card across the fourth and retrace without lifting. | The outward path leaves the second and fourth held. The return path toggles the third, second, and first again, ending with the first, third, and fourth held. |
+| With no holds, press the first and fifth cards, then move inward to the second and fourth. Lift the first finger and move the other across the third to the second. | The four initial selections stay held through the first lift. The surviving contact holds the third and releases the previously selected second, ending with the first, third, fourth, and fifth held. |
+| With no holds, begin two contacts on the second card. Lift the first and slide the other into the third. | The first contact holds the second card and the second contact releases it. The surviving contact holds the third. |
 | Tap the first and fifth cards, then start a separate drag over the three interior cards. | All five are held, including the two selected before the drag. A reload restores that selection. |
 | Start in a blank area and pinch or spread, then repeat with both contacts starting on cards while browser zoom is locked. | Blank-area input leaves the hand unchanged. Deliberate card strokes change their crossed cards. The viewport stays fixed and the hand remains ready for Draw. |
 | Enable browser zoom. Complete one Hold stroke, then start another on a card and add a finger above the row for a native pinch. | The viewport scale increases and the interrupted stroke restores the earlier Hold selection. Verify this even when the browser delivers the scale change without a cancellation event. |
 
-Reproduce the known 1.8.15 failures for two-finger movement and a repeated swipe before certifying a fix. Keep browser result provenance, the measured Android checkpoints at API 34 and 36, and the candidate's final grade count. Require the expected selection mismatch at the designated checkpoint. Compare the authored assertions against the user actions independently. Exercise the browser or Android input path in the regression. Treat an altered expected output or missing runtime as a guard failure even with freshly calculated archive hashes. [Playwright testing guidance](https://playwright.dev/docs/best-practices) · [GitHub reviewing AI-generated code](https://docs.github.com/en/copilot/tutorials/review-ai-generated-code)
+Preserve the exact historical reports bundled in 1.8.16 for the published 1.8.15 gesture failures and their fix. Use a fresh 1.8.16 control for the now superseded once-per-stroke behavior, and compare the new checkpoints in Chromium, WebKit, and Android API 34 and 36. Bind the reports to the exact artifacts, with a single grade for the retained selection. The gate rejects an altered outcome or missing runtime even with freshly calculated archive hashes. [Playwright testing guidance](https://playwright.dev/docs/best-practices) · [GitHub reviewing AI-generated code](https://docs.github.com/en/copilot/tutorials/review-ai-generated-code)
 
 Keep a graded 5♣ J♥ Q♥ K♠ A♥ fixture from the previous signed APK. After an in-place update, check that its grade is preserved, Why? shows the three-to-a-royal rule and +4.116559 credits per hand, and a discard-all answer shows its own 5.556733-credit loss. Check the buttons and explanation on the rendered Android screen.
 
@@ -66,9 +69,9 @@ axe=/path/to/axe-core-4.14.1/axe.min.js
 mkdir -p "$evidence"
 uv run --python 3.12 --with playwright==1.58.0 playwright install chromium webkit firefox
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.6/index.html -o "$evidence/zoomable-1.8.6.html"
-curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.15/index.html -o "$evidence/hold-baseline-1.8.15.html"
+curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.16/index.html -o "$evidence/hold-baseline-1.8.16.html"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
-  "$evidence/hold-baseline-1.8.15.html" --hold-gesture-baseline --evidence "$evidence/web-gesture-baseline"
+  "$evidence/hold-baseline-1.8.16.html" --browser-selection-parity-baseline --evidence "$evidence/web-selection-parity-baseline"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py "$candidate" --evidence "$evidence/web-ui"
 uv run --python 3.12 --with playwright==1.58.0 python qa/verify_web_pinch.py \
   --baseline "$evidence/zoomable-1.8.6.html" --candidate "$candidate" --evidence "$evidence/web-pinch"
@@ -78,26 +81,9 @@ uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/apk-index.html" --evidence "$evidence/packaged-ui"
 uv run --python 3.12 --with playwright==1.58.0 python qa/accessibility_audit.py \
   "$candidate" --axe "$axe" --allow-tested-viewport-lock --evidence "$evidence/accessibility"
-uv run --python 3.12 python qa/verify_android_release.py \
-  "$apk" "$evidence/apk-index.html" "$evidence/packaged-ui/results.json" "$evidence/native/native-tap-result.json" \
-  --edge-results "$evidence/native/native-edge-result.json" \
-  --native-overlap-results "$evidence/native/native-overlap-result.json" \
-  --native-gesture-results "$evidence/native/native-gesture-result.json" \
-  --browser-hold-gesture-baseline "$evidence/web-gesture-baseline/results.json" \
-  --native-stroke-results "$evidence/native/native-stroke-result.json" \
-  --native-stroke-baseline "$evidence/native/baseline-stroke-result.json" \
-  --native-api36-stroke-results "$evidence/native/api36-evidence/native-stroke-result.json" \
-  --native-api36-stroke-baseline "$evidence/native/api36-evidence/baseline-stroke-result.json" \
-  --web-pinch-results "$evidence/web-pinch/web-pinch-result.json" \
-  --native-pinch-results "$evidence/native/native-pinch-result.json" \
-  --native-review-results "$evidence/native/native-review-result.json" \
-  --native-enlarged-results "$evidence/native/native-enlarged-result.json" \
-  --native-quiz-start-results "$evidence/native/native-quiz-start-result.json" \
-  --native-a11y-preferences-results "$evidence/native/native-a11y-preferences-result.json" \
-  --accessibility-results "$evidence/accessibility/accessibility-audit.json"
 ```
 
-The focused 1.8.15 browser control is expected to exit with status 1 and write four observed failures plus provenance. Continue the commands after recording that status. The release gate checks the exact reasons and HTML hash. The full candidate runs require zero failures. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls.
+The focused 1.8.16 browser control is expected to exit with status 1 and write six observed failures plus provenance. Continue after recording that status. The full candidate runs require zero failures. The packager invokes the Android release gate with both candidate browser reports, the current Android evidence, and the pinned historical receipts. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls. [Packaging commands](PACKAGE.md)
 
 The axe audit retains the raw `meta-viewport` finding in default locked views. The supported release policy requires clean zoom-enabled scans at both phone sizes in both engines, plus the actual zoom and keyboard preference checks on both exact HTML copies. Review manual findings with rendered evidence and record the coverage in the release report.
 

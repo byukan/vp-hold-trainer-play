@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.16" />
+  <meta name="vp-trainer-version" content="1.8.17" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -326,6 +326,12 @@
       touch-action: var(--card-touch-action);
     }
     .card-face { touch-action: var(--card-touch-action); }
+    .cards-grid.hold-input-active { position: relative; }
+    .cards-grid.hold-input-active::before {
+      content: "";
+      position: absolute;
+      inset: calc(-1 * var(--card-hit-top)) calc(-1 * var(--card-hit-margin)) 0;
+    }
     .cards-grid.hold-input-active, .hold-input-active :is(.card-slot, .card-face),
     .android-trainer .deal-draw { touch-action: none; }
     .browser-zoom .cards-grid.hold-input-active,
@@ -4729,20 +4735,29 @@
       cardSlots.push(btn);
     }
 
-    // Every card reached by a stroke toggles once, even if fingers cross or turn back.
+    // Each contact toggles on entry, including when it returns to an earlier card.
     const SWIPE_START_SLOP = 8;
+    const CARD_HIT_MARGIN = 6;
+    const CARD_HIT_TOP = 14;
     const TOUCH_TAP_SLOP = 16;
     const TOUCH_RELEASE_MARGIN = 6;
     let cardStroke = null;
     let mouseCardDrag = null;
+    el.cardsGrid.style.setProperty("--card-hit-margin", `${CARD_HIT_MARGIN}px`);
+    el.cardsGrid.style.setProperty("--card-hit-top", `${CARD_HIT_TOP}px`);
 
     function cardIndexAtPoint(clientX, clientY) {
       const node = document.elementFromPoint(clientX, clientY);
       if (!node) return -1;
       const slot = node.closest(".card-slot");
-      if (!slot || slot.parentElement !== el.cardsGrid) return -1;
-      const idx = Number(slot.dataset.index);
-      return Number.isInteger(idx) && idx >= 0 && idx < 5 ? idx : -1;
+      if (node !== el.cardsGrid && slot?.parentElement !== el.cardsGrid) return -1;
+      const nearCard = measureCardBounds().findIndex(({ left, top, right, bottom }) =>
+        clientX >= left && clientX < right && clientY >= top && clientY < bottom);
+      if (nearCard >= 0) return nearCard;
+      // Allow tapping the HELD label above the measured slots.
+      if (!slot || !node.closest(".hold-badge")) return -1;
+      const index = Number(slot.dataset.index);
+      return Number.isInteger(index) && index >= 0 && index < cardSlots.length ? index : -1;
     }
 
     el.cardsGrid.addEventListener("pointerdown", event => {
@@ -4754,26 +4769,26 @@
       } else if (event.isPrimary) {
         endCardDrag();
         mouseCardDrag = {
-          ...newCardContact(event), pointerId: event.pointerId, startIndex: index,
-          hand: currentHand, bounds: measureCardBounds(), visitedMask: 0
+          ...newCardContact(event, index), pointerId: event.pointerId, startIndex: index,
+          hand: currentHand, bounds: measureCardBounds(), previewMask: heldMask
         };
         if (appState.soundOn) ensureAudio();
       }
     });
 
-    function newCardContact(event) {
+    function newCardContact(event, index) {
       const start = { x: event.clientX, y: event.clientY };
-      return { start, last: start, sweeping: false, ticks: [] };
+      return { start, last: start, cardIndex: index, sweeping: false, ticks: [] };
     }
 
     function measureCardBounds() {
-      return cardSlots.map(slot => slot.getBoundingClientRect());
-    }
-
-    function firstVisits(stroke, mask) {
-      const newCards = mask & ~stroke.visitedMask;
-      stroke.visitedMask |= newCards;
-      return newCards;
+      const faces = cardSlots.map(slot => slot.getBoundingClientRect());
+      // Each visible gutter belongs to the card on its left.
+      return faces.map((face, index) => ({
+        left: index === 0 ? Math.max(0, face.left - CARD_HIT_MARGIN) : face.left,
+        right: faces[index + 1]?.left ?? Math.min(window.innerWidth, face.right + CARD_HIT_MARGIN),
+        top: Math.max(0, face.top - CARD_HIT_TOP), bottom: face.bottom
+      }));
     }
 
     function startCardContact(event, index) {
@@ -4782,65 +4797,54 @@
       if (!cardStroke) {
         const zoomScale = event.pointerType === "touch" && trainerInputPreferences.browserZoom
           ? window.visualViewport?.scale : undefined;
-        cardStroke = { hand: currentHand, bounds: measureCardBounds(), visitedMask: 0, contacts: new Map(), zoomScale };
+        cardStroke = { hand: currentHand, bounds: measureCardBounds(), startMask: heldMask, contacts: new Map(), zoomScale };
       }
-      const contact = newCardContact(event);
+      const contact = newCardContact(event, index);
       cardStroke.contacts.set(event.pointerId, contact);
-      const newCards = firstVisits(cardStroke, 1 << index);
-      if (!newCards) return;
       const tick = playSound("click");
       if (tick) contact.ticks.push(tick);
-      updateHeldMask(heldMask ^ newCards);
+      updateHeldMask(heldMask ^ (1 << index));
     }
 
-    function segmentAxis(start, end, low, high) {
-      if (start === end) return start >= low && start < high ? [-Infinity, Infinity] : [Infinity, -Infinity];
-      const entry = (low - start) / (end - start);
-      const exit = (high - start) / (end - start);
-      return [Math.min(entry, exit), Math.max(entry, exit)];
-    }
-
-    function segmentCrossesCard(from, to, { left, top, right, bottom }) {
-      const [xIn, xOut] = segmentAxis(from.x, to.x, left, right);
-      const [yIn, yOut] = segmentAxis(from.y, to.y, top, bottom);
-      return Math.max(xIn, yIn, 0) < Math.min(xOut, yOut, 1);
-    }
-
-    function sampleCardSweep(contact, event, bounds) {
+    function sampleCardSweep(contact, event, bounds, entries) {
       const end = { x: event.clientX, y: event.clientY };
       if (!contact.sweeping &&
-          Math.hypot(end.x - contact.start.x, end.y - contact.start.y) < SWIPE_START_SLOP) return 0;
+          Math.hypot(end.x - contact.start.x, end.y - contact.start.y) <= SWIPE_START_SLOP) return;
 
       const from = contact.last;
       contact.last = end;
       contact.sweeping = true;
-      let picked = 0;
-      // The segment keeps fast input from skipping cards between delivered samples.
-      bounds.forEach((box, index) => {
-        if (segmentCrossesCard(from, end, box)) picked |= 1 << index;
-      });
-      return picked;
+      // Once a stroke starts on the row, its horizontal path selects cards even above or below it.
+      const left = Math.min(from.x, end.x);
+      const right = Math.max(from.x, end.x);
+      const step = end.x < from.x ? -1 : 1;
+      for (let index = step === 1 ? 0 : bounds.length - 1; index >= 0 && index < bounds.length; index += step) {
+        const box = bounds[index];
+        if (index === contact.cardIndex || right < box.left || left >= box.right) continue;
+        contact.cardIndex = index;
+        entries.mask ^= 1 << index;
+        entries.count++;
+      }
     }
 
     function crossedCards(contact, event, bounds) {
-      let mask = 0;
+      const entries = { mask: 0, count: 0 };
       for (const sample of event.getCoalescedEvents?.() ?? []) {
-        mask |= sampleCardSweep(contact, sample, bounds);
+        sampleCardSweep(contact, sample, bounds, entries);
       }
-      return mask | sampleCardSweep(contact, event, bounds);
+      sampleCardSweep(contact, event, bounds, entries);
+      return entries;
     }
 
-    function sweepCardContact(stroke, contact, event, withSound) {
+    function sweepCardContact(stroke, contact, event) {
       if (checked || currentHand !== stroke.hand) return;
-      const newCards = firstVisits(stroke, crossedCards(contact, event, stroke.bounds));
-      if (withSound) playCardSweepTicks(contact, newCards);
-      updateHeldMask(heldMask ^ newCards);
+      const { mask, count } = crossedCards(contact, event, stroke.bounds);
+      playCardSweepTicks(contact, count);
+      updateHeldMask(heldMask ^ mask);
     }
 
-    function playCardSweepTicks(contact, mask) {
-      for (let i = 0; i < cardSlots.length; i++) {
-        if (mask & (1 << i)) playCardDragTick(contact);
-      }
+    function playCardSweepTicks(contact, count) {
+      for (let i = 0; i < count; i++) playCardDragTick(contact);
     }
 
     function playCardDragTick(drag) {
@@ -4862,19 +4866,25 @@
     }
 
     function previewMouseCardDrag(drag, event, withSound) {
-      if (!drag.sweeping) {
+      const starting = !drag.sweeping;
+      if (starting) {
         const dx = Math.abs(event.clientX - drag.start.x);
         const dy = Math.abs(event.clientY - drag.start.y);
         if (Math.max(dx, dy) < SWIPE_START_SLOP) return true;
         if (dy >= dx) return false;
+        drag.sweeping = true;
       }
-      const mask = crossedCards(drag, event, drag.bounds) | (1 << drag.startIndex);
-      const newCards = firstVisits(drag, mask);
+      const entries = crossedCards(drag, event, drag.bounds);
+      if (starting) {
+        entries.mask ^= 1 << drag.startIndex;
+        entries.count++;
+      }
+      drag.previewMask ^= entries.mask;
       for (let i = 0; i < cardSlots.length; i++) {
         const bit = 1 << i;
-        if (newCards & bit) cardSlots[i].classList.toggle("held", !(heldMask & bit));
+        if (entries.mask & bit) cardSlots[i].classList.toggle("held", Boolean(drag.previewMask & bit));
       }
-      if (withSound) playCardSweepTicks(drag, newCards);
+      if (withSound) playCardSweepTicks(drag, entries.count);
       return true;
     }
 
@@ -4897,7 +4907,7 @@
       if (cancelZoomedCardStroke()) return;
       const contact = cardStroke?.contacts.get(event.pointerId);
       if (contact) {
-        sweepCardContact(cardStroke, contact, event, true);
+        sweepCardContact(cardStroke, contact, event);
         return;
       }
       const drag = mouseCardDrag;
@@ -4914,12 +4924,12 @@
       stopPendingCardDragTicks(drag);
       if (checked || currentHand !== drag.hand) return;
       if (event?.type !== "pointerup") {
-        if (drag.visitedMask) renderCards(0);
+        if (drag.sweeping) renderCards(0);
         return;
       }
       // The last card can appear only in the release sample on a quick swipe.
       if (!previewMouseCardDrag(drag, event, false)) return;
-      if (drag.visitedMask) updateHeldMask(heldMask ^ drag.visitedMask);
+      if (drag.sweeping) updateHeldMask(drag.previewMask);
       else if (cardIndexAtPoint(event.clientX, event.clientY) === drag.startIndex) applyCardHold(drag.startIndex);
     }
 
@@ -4931,9 +4941,7 @@
         if (mouseCardDrag?.pointerId === event.pointerId) finishMouseCardDrag(event);
         return;
       }
-      if (event.type === "pointerup") {
-        sweepCardContact(stroke, contact, event, false);
-      } else if (event.pointerType === "touch" && trainerInputPreferences.browserZoom) {
+      if (event.type === "pointercancel" && event.pointerType === "touch" && trainerInputPreferences.browserZoom) {
         // Only the browser can claim a native pinch when zoom is enabled.
         stopCardStroke(true);
         return;
@@ -4948,7 +4956,7 @@
       if (!stroke) return;
       cardStroke = null;
       for (const contact of stroke.contacts.values()) stopPendingCardDragTicks(contact);
-      if (restoreHolds && !checked && currentHand === stroke.hand) updateHeldMask(heldMask ^ stroke.visitedMask);
+      if (restoreHolds && !checked && currentHand === stroke.hand) updateHeldMask(stroke.startMask);
     }
 
     function cancelZoomedCardStroke() {
@@ -7851,12 +7859,10 @@
       androidCardBoundsFrame = requestAnimationFrame(() => {
         androidCardBoundsFrame = 0;
         if (!androidCardsActionable()) return;
-        const first = cardSlots[0].getBoundingClientRect();
-        const last = cardSlots[cardSlots.length - 1].getBoundingClientRect();
-        const left = Math.max(0, first.left);
-        const right = Math.min(window.innerWidth, last.right);
-        const top = Math.max(0, first.top);
-        const bottom = Math.min(window.innerHeight, first.bottom);
+        const bounds = measureCardBounds();
+        const { left, top } = bounds[0];
+        const { right } = bounds[bounds.length - 1];
+        const bottom = Math.min(window.innerHeight, bounds[0].bottom);
         sendAndroidCardBounds(right > left && bottom > top ? [window.innerWidth, left, top, right, bottom] : [0, 0, 0, 0, 0]);
       });
     }

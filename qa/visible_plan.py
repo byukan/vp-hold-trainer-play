@@ -22,6 +22,12 @@ GESTURE_REGRESSION_CASES = [
     (320, 488, "A second swipe releases cards held by the first swipe", "reversible_card_swipe"),
 ]
 
+SELECTION_PARITY_REGRESSION_CASES = [
+    (320, 488, "Retracing a swipe toggles only the card re-entered", "retrace_card_swipe"),
+    (390, 844, "A surviving finger toggles each card it enters", "independent_card_reentry"),
+    (390, 844, "Two touches on the same card each take effect", "same_card_contacts"),
+]
+
 DETAIL_CASES = [
     (320, 488, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
     (390, 844, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
@@ -61,6 +67,8 @@ DETAIL_CASES = [
     (390, 844, "Both simultaneous card contacts hold before release", "simultaneous_card_contacts"),
     (320, 488, "One sparse swipe holds all five cards", "sparse_card_swipe"),
     *GESTURE_REGRESSION_CASES,
+    *SELECTION_PARITY_REGRESSION_CASES,
+    (390, 844, "A swipe follows card columns after leaving the row", "active_card_swipe_outside_row"),
     (390, 844, "A mixed swipe toggles each crossed card once", "mixed_card_swipe"),
     (1280, 900, "Mouse swipes and keyboard can reverse individual holds", "mouse_and_keyboard_holds"),
     (390, 844, "Pinch policy on playfield and scroll panels", "pinch_policy"),
