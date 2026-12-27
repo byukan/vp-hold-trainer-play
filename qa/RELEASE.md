@@ -36,6 +36,10 @@ For a deck artwork change, decode the full embedded 52-card set from the release
 
 With an unfinished Quiz saved, confirm the menu offers Resume for that round. Use Resume and verify the original hand, holds, wager, and position. Return to the menu, then tap an available Quiz title. The first selection starts at the first hand with a fresh round. Exercise ordinary, paired, and Cross Trainer selections and verify that a rejected setup preserves the saved round.
 
+Complete an ordinary six-coin Royal Caribbean STP Jacks quiz and compare each grade with the independent EV oracle. Check the exact Hold score and the EV-weighted round accuracy. Review all nine hands and verify that the largest EV loss appears first. Change the active game and reopen the review to verify its original wager and EVs. Complete a paired quiz and verify Hand A stays locked without revealing grades or a review before grading Hand B. In the same browser origin, resume a round saved by the published 1.8.19 app. Keep its score and show the available hand in the partial recap.
+
+At 200% system text, tap Finish through the recorded touchscreen coordinates and verify that the completed score stays visible. A fresh tap must open Review hands. Scroll to Why and return with Escape or Android Back. On both Android runtimes, install the candidate over the signed 1.8.19 app with nonempty practice and a paused held hand. Check the practice file immediately after installation, then open the held hand, finish the round, and reopen its review after an offline restart. Require the focused browser receipts and both native Quiz recap receipts in the guarded package.
+
 Exercise Deal → Hold → Draw and Deal → Draw in a single native touchscreen sequence with no pause between actions. Verify that Draw grades the current hand once. As soon as the result and Deal button are visible, begin a separate tap and confirm that the next hand appears ready to Draw. Check that a compatibility click from the Draw contact and the release of a stale contact that began before grading leave the finished hand in place. Include a short same-card and Draw-button finger drift, a canceled gesture, and simultaneous card holds.
 
 Run the fresh Draw → Deal sequence with touch, mouse and a new keyboard press in both browsers. Pause the app clock for the focused comparison so waiting in the test cannot hide a time-based guard. The released 1.8.17 control leaves Deal visible after all six new activations. The candidate must begin an ungraded hand immediately and retain the single recorded grade. The native comparison uses real touchscreen events on API 34 and 36. Keep the exact published 1.8.17 native tap receipt as the record of the former rapid repeat-tap behavior. [Pointer Events input model](https://www.w3.org/TR/pointerevents/)
@@ -80,12 +84,19 @@ curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.6/
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.16/index.html -o "$evidence/hold-baseline-1.8.16.html"
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.17/index.html -o "$evidence/deal-baseline-1.8.17.html"
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.18/index.html -o "$evidence/practice-baseline-1.8.18.html"
+curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.19/index.html -o "$evidence/quiz-baseline-1.8.19.html"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/hold-baseline-1.8.16.html" --browser-selection-parity-baseline --evidence "$evidence/web-selection-parity-baseline"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/deal-baseline-1.8.17.html" --rapid-deal-baseline --evidence "$evidence/web-rapid-deal-baseline"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/practice-baseline-1.8.18.html" --finish-three-baseline --evidence "$evidence/web-finish-three-baseline"
+uv run --python 3.12 --with playwright==1.58.0 python qa/audit_quiz_recap_browser.py \
+  "$evidence/quiz-baseline-1.8.19.html" --predecessor "$evidence/quiz-baseline-1.8.19.html" \
+  --profile baseline --evidence "$evidence/quiz-recap-browser-baseline"
+uv run --python 3.12 --with playwright==1.58.0 python qa/audit_quiz_recap_browser.py \
+  "$candidate" --predecessor "$evidence/quiz-baseline-1.8.19.html" \
+  --profile candidate --evidence "$evidence/quiz-recap-browser-candidate"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py "$candidate" --evidence "$evidence/web-ui"
 uv run --python 3.12 --with playwright==1.58.0 python qa/verify_web_pinch.py \
   --baseline "$evidence/zoomable-1.8.6.html" --candidate "$candidate" --evidence "$evidence/web-pinch"
@@ -98,6 +109,8 @@ uv run --python 3.12 --with playwright==1.58.0 python qa/accessibility_audit.py 
 ```
 
 Each focused control is expected to exit with status 1 and save provenance. The 1.8.16 Hold and 1.8.17 Deal controls record six expected failures each. The 1.8.18 control records 14 failures covering the former layout, missing Last Hand, and identical audio cues. Continue after recording those results. The full candidate runs require zero failures. The packager invokes the Android release gate with both candidate browser reports, the current Android evidence, and the pinned historical receipts. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls. [Packaging commands](PACKAGE.md)
+
+The 1.8.19 Quiz recap control records eight completed Quiz journeys that reach the scorecard with no Review hands action. The focused candidate run requires all eight to pass. The supplemental Quiz recap matrix also runs on both exact HTML copies.
 
 The axe audit retains the raw `meta-viewport` finding in default locked views. The supported release policy requires clean zoom-enabled scans at both phone sizes in both engines, plus the actual zoom and keyboard preference checks on both exact HTML copies. Review manual findings with rendered evidence and record the coverage in the release report.
 

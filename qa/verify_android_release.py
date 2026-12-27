@@ -22,6 +22,7 @@ from verify_practice_feedback import (
     expected_browser_failures as expected_practice_feedback_browser_failures,
     verify_browser_practice_feedback_baseline, verify_native_practice_feedback,
 )
+from verify_quiz_recap import QUIZ_RECAP_BASELINE_APK, QUIZ_RECAP_BASELINE_VERSION
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
 PREVIOUS_ANDROID_RELEASES = {
@@ -31,6 +32,7 @@ PREVIOUS_ANDROID_RELEASES = {
     "1.8.17": ("1.8.16", PARITY_BASELINE_APK),
     "1.8.18": ("1.8.17", RAPID_DEAL_BASELINE_APK),
     "1.8.19": ("1.8.18", PRACTICE_FEEDBACK_BASELINE_APK),
+    "1.8.20": (QUIZ_RECAP_BASELINE_VERSION, QUIZ_RECAP_BASELINE_APK),
 }
 NATIVE_GESTURE_REPORT = "native-gesture-result.json"
 NATIVE_GESTURE_RUNNER = "audit_native_press_drag.py"

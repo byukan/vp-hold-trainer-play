@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.19" />
+  <meta name="vp-trainer-version" content="1.8.20" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -947,7 +947,7 @@
       align-items: center;
       gap: 5px;
     }
-    .quiz-card {
+    .quiz-card, .quiz-recap-link {
       background: var(--surface);
       border: 1px solid var(--border);
       border-left: 4px solid var(--hold);
@@ -963,7 +963,7 @@
       width: 100%;
       touch-action: var(--page-touch-action);
     }
-    .quiz-card:active { background: var(--surface-2); }
+    .quiz-card:active, .quiz-recap-link:active { background: var(--surface-2); }
     .quiz-card.perfected { border-left-color: var(--ok); }
     .quiz-card-title {
       font-size: 14px;
@@ -1018,13 +1018,6 @@
       gap: 10px;
     }
     .quiz-complete-box.open { display: flex; }
-    .quiz-complete-score {
-      font-family: var(--mono);
-      font-size: 32px;
-      font-weight: 900;
-      color: #34d399;
-      line-height: 1;
-    }
     .quiz-complete-actions {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -1183,7 +1176,7 @@
     .btn:active, .deal-draw:active { filter: brightness(1.15); }
     .deal-draw:active { box-shadow: inset 0 3px 8px rgba(146,90,0,.55), 0 2px 0 #7a5200; }
     /* Panels / quiz / checker in machine colors */
-    .panel, .settings-panel, .empty-state, .quiz-card, .checker-wrap {
+    .panel, .settings-panel, .empty-state, .quiz-card, .quiz-recap-link, .checker-wrap {
       background: linear-gradient(180deg, #081f6e, #04124d); border-color: #c9a227;
     }
     .panel-header { color: #ffd700; }
@@ -1569,7 +1562,7 @@
     }
     .pay-marquee .pt-row.pay-highlight .pt-hand { color: inherit; }
 
-    .panel, .settings-panel, .empty-state, .quiz-card, .checker-wrap, .cross-box {
+    .panel, .settings-panel, .empty-state, .quiz-card, .quiz-recap-link, .checker-wrap, .cross-box {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -1942,7 +1935,7 @@
       font-weight: 800;
     }
     .icon-btn { letter-spacing: .09em; text-transform: uppercase; }
-    .deal-draw, .deal-draw.next-mode, .quiz-complete-actions .btn-primary, .cross-start {
+    .deal-draw, .deal-draw.next-mode, .cross-start {
       border: 1px solid #895a00 !important;
       border-radius: 5px;
       background: var(--gold-button) !important;
@@ -2083,14 +2076,14 @@
     .custom-pt-actions { gap: 8px; }
 
     .quiz-menu { gap: 8px; }
-    .quiz-card {
+    .quiz-card, .quiz-recap-link {
       position: relative;
       min-height: 56px;
       padding-inline-end: 28px;
       text-align: left;
       background: var(--surface-2);
     }
-    .quiz-card::after {
+    .quiz-card::after, .quiz-recap-link::after {
       content: "›";
       position: absolute;
       inset-inline-end: 11px;
@@ -2104,6 +2097,64 @@
     .quiz-card-sub { font: 12px/1.3 var(--font); color: var(--muted); }
     .quiz-section-title { margin: 8px 0 0; }
     .quiz-card.resume-quiz { border-color: var(--payout); }
+    .quiz-wager, .quiz-scorecard > div {
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--panel);
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .quiz-wager { margin: 0; font-size: .875rem; }
+    .quiz-wager strong { color: var(--text); margin-inline-end: .4em; }
+    .quiz-recap-link { grid-column: 1 / -1; }
+    .quiz-complete-box { padding: 16px 12px; }
+    .quiz-complete-box h2 { margin: 0; font-size: 1.2rem; line-height: 1.2; }
+    .quiz-complete-meta { margin: 0; color: var(--muted); font-size: .875rem; overflow-wrap: anywhere; }
+    .quiz-scorecard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; }
+    .quiz-scorecard dt { font-size: .8125rem; font-weight: 700; }
+    .quiz-scorecard dd {
+      margin: 4px 0 0;
+      color: var(--gold);
+      font: 800 clamp(1.15rem, 4.8vw, 1.7rem)/1.15 var(--font);
+      font-variant-numeric: tabular-nums;
+    }
+    .quiz-complete-box button { min-height: 48px; white-space: normal; }
+    .quiz-complete-box .quiz-complete-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #quizReviewBtn { background: var(--gold-button); color: var(--ink); border: 1px solid #895a00; box-shadow: var(--bevel); }
+    #quizReviewBtn[hidden] { display: none; }
+    .quiz-recap-nav { display: flex; flex-wrap: wrap; justify-content: end; gap: 6px; }
+    #quizRecapReview .quiz-recap-nav .btn-sm { max-width: 100%; white-space: normal; }
+    .quiz-recap-list h3 { margin: 12px 0 5px; font-size: 1em; }
+    .quiz-recap-list p { margin: 0 0 6px; }
+    .quiz-recap-list .quiz-card { margin-block: 5px; padding-block: 7px; min-height: 48px; }
+    .quiz-recap-list .quiz-card-sub span { display: block; }
+    .quiz-recap-loss { color: var(--gold); font-variant-numeric: tabular-nums; }
+    #quizRecapDetailTitle { margin: 0 0 5px; }
+    body.system-large-text .quiz-scorecard { grid-template-columns: 1fr; }
+    body.system-large-text #quizRecapReview .review-heading {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    body.system-large-text #quizRecapReview .quiz-recap-nav {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+    }
+    @media (max-width: 359px) {
+      body:not(.system-large-text) #quizRecapReview .quiz-recap-nav { flex-wrap: nowrap; }
+      body:not(.system-large-text) #quizRecapReview .quiz-recap-nav .btn-sm {
+        width: 76px;
+        padding-inline: 4px;
+        letter-spacing: .04em;
+      }
+      body:not(.system-large-text) #quizRecapReview .review-body { padding-block: 8px; }
+      body:not(.system-large-text) #quizRecapReview .last-hand-context { margin-bottom: 6px; }
+      body:not(.system-large-text) #quizRecapReview .last-hand-result { padding-block: 7px; }
+      body:not(.system-large-text) #quizRecapReview .last-hand-dealt-label { display: none; }
+      body:not(.system-large-text) #quizRecapReview .last-hand-why { margin-top: 6px; }
+    }
     .empty-state { padding: 18px 12px; }
     .empty-state .empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
     .empty-actions button { min-height: 44px; }
@@ -3007,12 +3058,18 @@
       <div class="quiz-menu" id="quizMenu" tabindex="-1" aria-label="Concept quizzes"></div>
 
       <div class="quiz-complete-box" id="quizCompleteBox">
-        <div id="quizCompleteTitle" tabindex="-1" style="font-size:15px;font-weight:800;"></div>
-        <div class="quiz-complete-score" id="quizCompleteScore"></div>
-        <div id="quizCompleteSub" style="font-family:var(--mono);font-size:12px;color:var(--muted);"></div>
+        <h2 id="quizCompleteTitle" tabindex="-1"></h2>
+        <p class="quiz-complete-meta" id="quizCompleteWager"></p>
+        <dl class="quiz-scorecard">
+          <div><dt>Exact holds</dt><dd id="quizCompleteScore"></dd></div>
+          <div><dt>EV accuracy</dt><dd id="quizCompleteEvAccuracy"></dd></div>
+        </dl>
+        <p class="quiz-complete-meta" id="quizCompleteSub"></p>
+        <button type="button" class="btn btn-primary" id="quizReviewBtn" data-review="quizRecapReview"
+          aria-haspopup="dialog" aria-controls="quizRecapReview" hidden>Review hands</button>
         <div class="quiz-complete-actions">
-          <button type="button" class="btn btn-primary" id="quizRetryBtn" style="min-height:46px;">Retry</button>
-          <button type="button" class="btn btn-secondary" id="quizDoneBackBtn" style="min-height:46px;">All Quizzes</button>
+          <button type="button" class="btn btn-secondary" id="quizRetryBtn">Retry</button>
+          <button type="button" class="btn btn-secondary" id="quizDoneBackBtn">All Quizzes</button>
         </div>
       </div>
 
@@ -3082,17 +3139,43 @@
       <div class="ev-heading review-heading"><h2 id="lastHandReviewTitle" tabindex="-1" autofocus>Last hand</h2>
         <button type="button" class="btn-sm" data-return-review>Back to hand</button></div>
       <div class="review-body">
-        <p class="last-hand-context" id="lastHandContext"></p>
-        <div id="lastHandResults"></div>
+        <p class="last-hand-context" id="lastHandContext" data-archived-context></p>
+        <div id="lastHandResults" data-archived-results></div>
         <div class="last-hand-why">
           <h3>Why</h3>
-          <p id="lastHandExplanation"></p>
-          <p id="lastHandRemember"><strong>Remember</strong> <span></span></p>
+          <p id="lastHandExplanation" data-archived-why></p>
+          <p id="lastHandRemember" data-archived-rule><strong>Remember</strong> <span></span></p>
         </div>
-        <details class="last-hand-pays" id="lastHandPays" hidden>
+        <details class="last-hand-pays" id="lastHandPays" data-archived-pays hidden>
           <summary>Original custom payouts</summary>
           <p></p>
         </details>
+      </div>
+    </dialog>
+    <dialog class="hand-review" id="quizRecapReview" aria-labelledby="quizRecapTitle">
+      <div class="ev-heading review-heading">
+        <h2 id="quizRecapTitle" tabindex="-1" autofocus>Quiz review</h2>
+        <div class="quiz-recap-nav" role="group" aria-label="Quiz review controls">
+          <button type="button" class="btn-sm" id="quizRecapAllHands" aria-controls="quizRecapList">All hands</button>
+          <button type="button" class="btn-sm" data-return-review>Close review</button>
+        </div>
+      </div>
+      <div class="review-body">
+        <div class="quiz-recap-list" id="quizRecapList"></div>
+        <div id="quizRecapDetail" hidden>
+          <h3 id="quizRecapDetailTitle" tabindex="-1"></h3>
+          <p class="last-hand-context" id="quizRecapContext" data-archived-context></p>
+          <div id="quizRecapResults" data-archived-results></div>
+          <div class="last-hand-why">
+            <h3>Why</h3>
+            <p id="quizRecapWhy" data-archived-why></p>
+            <p id="quizRecapRule" data-archived-rule hidden><strong>Remember</strong> <span></span></p>
+          </div>
+          <details class="last-hand-pays" id="quizRecapPayouts" data-archived-pays hidden>
+            <summary>Original custom payouts</summary>
+            <p></p>
+          </details>
+        </div>
       </div>
     </dialog>
 
@@ -4379,13 +4462,16 @@
       return { cards, userMask, bestMask, userCredits, bestCredits, outcome };
     }
 
+    function isReviewWager(gameId, coins, customStp) {
+      return STP_IDS[gameId] || customStp ? coins === 6 : [1, 2, 3, 4, 5].includes(coins);
+    }
+
     function readLastHand(saved) {
       if (!saved || !isSavedGameId(saved.gameId) || !LAST_HAND_MODES.has(saved.mode)) return null;
       const { gameId, mode, coins, denom, results, title, detail, rule } = saved;
       const customStp = gameId === "custom" && saved.customStp === true;
-      const stp = STP_IDS[gameId] || customStp;
       const customPays = gameId === "custom" ? saved.customPays : null;
-      if ((stp ? coins !== 6 : ![1, 2, 3, 4, 5].includes(coins)) ||
+      if (!isReviewWager(gameId, coins, customStp) ||
           (denom !== null && (!Number.isFinite(denom) || denom < 0.01 || denom > 10000)) ||
           (gameId === "custom" && (!Array.isArray(customPays) || customPays.length !== CAT_RF + 1 ||
             !customPays.every(isReviewCredits)))) return null;
@@ -4397,6 +4483,44 @@
       return validResults.every(Boolean)
         ? { gameId, mode, coins, denom, customStp, customPays, results: validResults, title, detail, rule }
         : null;
+    }
+
+    function readQuizRecapEntries(entries, { pack, gameId, coins, customStp, graded, payoutBasis = null }) {
+      const handsPerEntry = pack.paired ? 2 : 1;
+      if (!pack.total || !Array.isArray(entries) || entries.length > pack.total / handsPerEntry) return [];
+      const byIndex = new Map();
+      for (const entry of entries) {
+        const index = entry?.index;
+        if (!isIndex(index, graded) || index % handsPerEntry || byIndex.has(index)) continue;
+        const review = readLastHand(entry.review);
+        if (!review || review.mode !== "quiz" || review.gameId !== gameId || review.coins !== coins ||
+            review.customStp !== customStp || review.results.length !== handsPerEntry) continue;
+        const basis = review.customPays?.join(",") ?? null;
+        if (payoutBasis !== null && basis !== payoutBasis) continue;
+        payoutBasis ??= basis;
+        byIndex.set(index, { index, review });
+      }
+      return [...byIndex.values()].sort((a, b) => a.index - b.index);
+    }
+
+    function readQuizRecap(saved) {
+      if (!saved || !isSavedGameId(saved.gameId)) return null;
+      const { packId, gameId, coins, correct, total, evLostCredits } = saved;
+      const pack = QUIZ_PACKS.find(item => item.id === packId && item.total > 0);
+      const customStp = gameId === "custom" && saved.customStp === true;
+      if (!pack || total !== pack.total || !isReviewWager(gameId, coins, customStp) ||
+          (pack.section === "stp" && gameId !== "stp_jacks") || !isIndex(correct, total + 1) ||
+          !Number.isFinite(evLostCredits) || evLostCredits < 0 || evLostCredits > total * MAX_REVIEW_CREDITS) return null;
+      const entries = readQuizRecapEntries(saved.entries, { pack, gameId, coins, customStp, graded: total });
+      return { packId, gameId, coins, customStp, correct, total, evLostCredits, entries };
+    }
+
+    function pendingHasMorePractice(pending, durable) {
+      return (Array.isArray(pending.mistakes) && Array.isArray(durable?.mistakes) &&
+          pending.mistakes.length > durable.mistakes.length) ||
+        (pending.quizRecap && !durable?.quizRecap) ||
+        (Array.isArray(pending.quizCheckpoint?.recapEntries) &&
+          pending.quizCheckpoint.recapEntries.length > (durable?.quizCheckpoint?.recapEntries?.length ?? 0));
     }
 
     function loadState() {
@@ -4418,7 +4542,8 @@
         handCounter: 0,
         recentTrainerHands: [],
         checkerHand: [],
-        lastHand: null
+        lastHand: null,
+        quizRecap: null
       };
       try {
         lastBrowserSnapshot = readBrowserSnapshot();
@@ -4429,13 +4554,10 @@
         let parsed = device && storedRevision(device) >= storedRevision(local) ? device : local;
         const pending = window.VpTrainerDevice ? {} : recoverPendingBrowserSave();
         if (pending.serialized) {
-          // A journal based on the exact durable bytes can also hold the
-          // older mistakes omitted from that revision's quota fallback.
+          // At the same revision, keep details that the quota fallback omitted.
           const pendingRevision = storedRevision(pending.snapshot);
           const savedRevision = storedRevision(parsed);
-          const extendsTrimmedSave = pendingRevision === savedRevision &&
-            Array.isArray(pending.snapshot.mistakes) && Array.isArray(parsed?.mistakes) &&
-            pending.snapshot.mistakes.length > parsed.mistakes.length;
+          const extendsTrimmedSave = pendingRevision === savedRevision && pendingHasMorePractice(pending.snapshot, parsed);
           if (pendingRevision > savedRevision || extendsTrimmedSave) {
             pendingBrowserSnapshot = pending.serialized;
             parsed = pending.snapshot;
@@ -4521,7 +4643,7 @@
         return { version: 1, igtDefaultV2: true, gameId, mode, stats, mistakes, customPay, quizScores,
                  coins, denom, customStp, drill, soundOn, soundDefaultV2: true, handCounter, recentTrainerHands, checkerHand,
                  quizCheckpoint, trainerCheckpoint: parsed.trainerCheckpoint, replayCheckpoint: parsed.replayCheckpoint,
-                 lastHand: readLastHand(parsed.lastHand) };
+                 lastHand: readLastHand(parsed.lastHand), quizRecap: readQuizRecap(parsed.quizRecap) };
       } catch (_) {
         return fallback;
       }
@@ -4546,16 +4668,26 @@
       return false;
     }
 
-    function persistSnapshot(serialized) {
-      const device = window.VpTrainerDevice;
-      if (!device && !browserSnapshotIsCurrent()) return "conflict";
+    function writePracticeCopies(serialized, device) {
       const savedLocally = writeBrowserSnapshot(serialized);
       let savedOnDevice = false;
       try {
         savedOnDevice = device?.writeState(serialized) === true;
       } catch (_) {}
-      if (savedLocally || savedOnDevice) return "full";
+      return savedLocally || savedOnDevice;
+    }
+
+    function persistSnapshot(serialized) {
+      const device = window.VpTrainerDevice;
+      if (!device && !browserSnapshotIsCurrent()) return "conflict";
+      if (writePracticeCopies(serialized, device)) return "full";
       const snapshot = JSON.parse(serialized);
+      if (snapshot.quizRecap || snapshot.quizCheckpoint?.recapEntries) {
+        // Drop optional recap data before falling back to a shorter mistake log.
+        delete snapshot.quizRecap;
+        if (snapshot.quizCheckpoint) delete snapshot.quizCheckpoint.recapEntries;
+        if (writePracticeCopies(JSON.stringify(snapshot), device)) return "recap";
+      }
       if (snapshot.mistakes.length <= MISTAKE_FALLBACK_LIMIT) return "failed";
       const retained = new Set(snapshot.mistakes.slice().sort((a, b) => b.ts - a.ts).slice(0, MISTAKE_FALLBACK_LIMIT));
       const mistakes = snapshot.mistakes.filter(entry => retained.has(entry));
@@ -4567,6 +4699,7 @@
       const notice = document.getElementById("practiceSaveStatus");
       const text = {
         failed: "Practice could not be saved.",
+        recap: "Practice was saved. Quiz review could not be saved.",
         partial: `Only the newest ${MISTAKE_FALLBACK_LIMIT} mistakes were saved.`,
         incompatible: "Practice saving paused.",
       }[result] ?? "";
@@ -4592,7 +4725,7 @@
         if (!pending) return;
         const result = persistSnapshot(pending);
         if (result === "full" || result === "conflict") clearPendingBrowserSave();
-        if (result === "partial") writePendingBrowserSave(pending);
+        if (result === "partial" || result === "recap") writePendingBrowserSave(pending);
         reportPracticeSave(result);
       };
       const locks = window.navigator?.locks;
@@ -4604,7 +4737,7 @@
       if (saveConflictDetected || incompatibleSaveDetected) return;
       saveRevision += 1;
       const quizCheckpoint = captureQuizCheckpoint() ?? appState.quizCheckpoint ?? null;
-      const snapshot = { ...appState, saveRevision, quizCheckpoint };
+      const snapshot = { ...appState, saveRevision, quizCheckpoint, quizRecap: appState.quizRecap ?? undefined };
       const serialized = JSON.stringify(snapshot);
       if (window.VpTrainerDevice) reportPracticeSave(persistSnapshot(serialized));
       else queueBrowserSave(serialized);
@@ -4656,6 +4789,7 @@
     let quizRunHandIdx = 0;        // 0-based within activeQuizPack
     let quizRunCorrect = 0;
     let quizRunEvLost = 0;
+    let quizRunEntries = [];
     let quizPairRun = [];
     let quizPairFirstHold = 0;
     let quizView = "menu";         // "menu" | "run" | "done"
@@ -4747,8 +4881,15 @@
       quizRunMeta: document.getElementById("quizRunMeta"),
       quizCompleteBox: document.getElementById("quizCompleteBox"),
       quizCompleteTitle: document.getElementById("quizCompleteTitle"),
+      quizCompleteWager: document.getElementById("quizCompleteWager"),
       quizCompleteScore: document.getElementById("quizCompleteScore"),
+      quizCompleteEvAccuracy: document.getElementById("quizCompleteEvAccuracy"),
       quizCompleteSub: document.getElementById("quizCompleteSub"),
+      quizReviewBtn: document.getElementById("quizReviewBtn"),
+      quizRecapReview: document.getElementById("quizRecapReview"),
+      quizRecapList: document.getElementById("quizRecapList"),
+      quizRecapDetail: document.getElementById("quizRecapDetail"),
+      quizRecapAllHands: document.getElementById("quizRecapAllHands"),
       quizRetryBtn: document.getElementById("quizRetryBtn"),
       quizDoneBackBtn: document.getElementById("quizDoneBackBtn"),
       pairReview: document.getElementById("pairReview"),
@@ -5967,6 +6108,11 @@
 
     function renderQuizMenu() {
       el.quizMenu.innerHTML = "";
+      const wager = document.createElement("p");
+      wager.className = "quiz-wager";
+      wager.innerHTML = "<strong>Quiz paytable</strong><span></span>";
+      wager.querySelector("span").textContent = reviewWagerText(appState);
+      el.quizMenu.appendChild(wager);
       const paused = appState.quizCheckpoint;
       const pausedTitle = paused?.packId === "cross" ? "Cross Trainer" : QUIZ_PACKS.find(pack => pack.id === paused?.packId)?.title;
       if (pausedTitle) {
@@ -6002,6 +6148,7 @@
         });
         el.quizMenu.appendChild(resume);
       }
+      if (appState.quizRecap?.entries.length) el.quizMenu.appendChild(quizReviewLink(appState.quizRecap));
       el.quizMenu.appendChild(renderRoyalRules());
       const sections = [
         { id: "beginner", label: "Beginner" },
@@ -6034,6 +6181,7 @@
             subTxt = pack.paired
               ? `${pack.total / 2} pairs · Answer both before the reveal`
               : `${pack.total} hands · ${QUIZ_CHALLENGE_COUNT} challenge hands`;
+            if (pack.section === "stp") subTxt += " · Royal STP Jacks, 6 coins";
             if (typeof best === "number") subTxt += ` · Best: ${best}/${pack.total}`;
             const earlierBest = appState.quizScores[legacyQuizScoreKey(gameId, pack)];
             if (gameId !== "stp_jacks" && typeof earlierBest === "number") {
@@ -6055,6 +6203,22 @@
         }
       }
       renderCrossSection();
+    }
+
+    function quizReviewLink(recap) {
+      const opener = document.createElement("button");
+      opener.type = "button";
+      opener.className = "quiz-recap-link";
+      opener.dataset.review = "quizRecapReview";
+      opener.setAttribute("aria-label", "Review last quiz");
+      opener.setAttribute("aria-describedby", "lastQuizLinkDetail");
+      opener.setAttribute("aria-haspopup", "dialog");
+      opener.setAttribute("aria-controls", "quizRecapReview");
+      opener.innerHTML = '<div><div class="quiz-card-title">Review last quiz</div><div class="quiz-card-sub" id="lastQuizLinkDetail"></div></div>';
+      const pack = QUIZ_PACKS.find(quiz => quiz.id === recap.packId);
+      opener.querySelector(".quiz-card-sub").textContent = `${pack.title} · ${recap.correct}/${recap.total} exact holds`;
+      opener.addEventListener("click", () => openQuizRecap(opener));
+      return opener;
     }
 
 
@@ -6155,6 +6319,7 @@
       renderStats();
       activeQuizPack = { id: "cross", section: "cross", title: "Cross Trainer", total: 0, indices: null };
       quizRunHandIdx = 0; quizRunCorrect = 0; quizRunEvLost = 0;
+      quizRunEntries = [];
       quizQueue = [];
       quizSeenHands.clear();
       quizView = "run";
@@ -6241,6 +6406,7 @@
       quizRunHandIdx = 0;
       quizRunCorrect = 0;
       quizRunEvLost = 0;
+      quizRunEntries = [];
       quizPairFirstHold = 0;
       quizSeenHands.clear();
       quizView = "run";
@@ -6262,6 +6428,7 @@
       crossActive = false; crossKnownBestMask = null;
       quizView = "menu";
       activeQuizPack = null;
+      quizRunEntries = [];
       currentHand = [];
       currentEval = null;
       checked = false;
@@ -6288,11 +6455,14 @@
       if (quizRunCorrect > prev) {
         appState.quizScores[key] = quizRunCorrect;
       }
+      const { gameId, coins, customStp } = appState;
+      appState.quizRecap = {
+        packId: pack.id, gameId, coins, customStp: gameId === "custom" && customStp,
+        correct: quizRunCorrect, total: pack.total, evLostCredits: evPayoutCredits(quizRunEvLost),
+        entries: quizRunEntries.slice()
+      };
       saveState();
-      const pct = Math.round((quizRunCorrect / pack.total) * 100);
-      el.quizCompleteTitle.textContent = pack.title + (isNewBest ? " · New Best!" : "");
-      el.quizCompleteScore.textContent = `${quizRunCorrect}/${pack.total}`;
-      el.quizCompleteSub.textContent = `${pct}% exact · EV lost: ${evPerWageredCoin(quizRunEvLost).toFixed(4)}/coin summed over hands`;
+      renderQuizCompletion(appState.quizRecap, isNewBest);
       updateModeVisibility();
       focusQuizView(el.quizCompleteTitle);
     }
@@ -6323,6 +6493,7 @@
         payoutBasis: mistakePayoutBasis(),
         customSchedule: usesCustom ? { stp: appState.customStp, pay: { ...appState.customPay } } : undefined,
         handIndex: quizRunHandIdx, correct: quizRunCorrect, evLost: quizRunEvLost,
+        recapEntries: quizRunEntries.length ? quizRunEntries : undefined,
         hand: currentHand.slice(), heldMask, checked, queue: quizQueue.slice(), seen: [...quizSeenHands], drill: currentDrill,
         pairs: activeQuizPack.paired ? quizPairRun.map(pair => pair.deal) : null,
         firstHold: activeQuizPack.paired ? quizPairFirstHold : 0,
@@ -6522,6 +6693,13 @@
       quizRunHandIdx = saved.handIndex;
       quizRunCorrect = saved.correct;
       quizRunEvLost = saved.evLost;
+      const handsPerEntry = pack.paired ? 2 : 1;
+      const graded = Math.floor((saved.handIndex + Number(saved.checked)) / handsPerEntry) * handsPerEntry;
+      const { gameId, coins, customStp } = appState;
+      quizRunEntries = readQuizRecapEntries(saved.recapEntries, {
+        pack, gameId, coins, customStp: gameId === "custom" && customStp, graded,
+        payoutBasis: gameId === "custom" ? machinePayVector().join(",") : null
+      });
       quizQueue = saved.queue;
       quizSeenHands.clear();
       for (const key of saved.seen) quizSeenHands.add(key);
@@ -7678,6 +7856,25 @@
         }))
       };
       el.lastHandBtn.hidden = false;
+      // Legacy restores pass null because they did not record a denomination.
+      if (denom !== null) recordQuizRecap(appState.lastHand);
+    }
+
+    function recordQuizRecap(review) {
+      if (!quizWagerLocked() || !activeQuizPack?.total) return;
+      const index = quizRunHandIdx - review.results.length + 1;
+      if (index > (quizRunEntries.at(-1)?.index ?? -1)) quizRunEntries.push({ index, review });
+    }
+
+    function quizRecapAccuracy(recap) {
+      const results = recap.entries.flatMap(entry => entry.review.results);
+      if (results.length !== recap.total) return null;
+      let bestEv = 0, lostEv = 0;
+      for (const result of results) {
+        bestEv += result.bestCredits;
+        if (result.outcome !== "correct") lostEv += Math.max(0, result.bestCredits - result.userCredits);
+      }
+      return formatEvAccuracy({ bestEv, lostEv });
     }
 
     function lastHandEvAmount(credits, denom) {
@@ -7689,7 +7886,7 @@
       const { cards, outcome, userMask, bestMask, userCredits, bestCredits } = result;
       const images = cards.map(card => `<img src="${cardImageSrc(card)}" alt="${cardName(card)}" width="240" height="349">`).join("");
       return `<article class="last-hand-result"><h3>${label}${LAST_HAND_OUTCOMES.get(outcome)}</h3>` +
-        `<div>Dealt</div><div class="last-hand-cards" role="group" aria-label="Dealt cards">${images}</div>` +
+        `<div class="last-hand-dealt-label">Dealt</div><div class="last-hand-cards" role="group" aria-label="Dealt cards">${images}</div>` +
         `<dl class="last-hand-choices">` +
         `<div><dt>Your hold</dt><dd>${handLabel(maskToCards(cards, userMask))}</dd>` +
         `<dt>Your EV</dt><dd>${lastHandEvAmount(userCredits, denom)}</dd></div>` +
@@ -7698,21 +7895,23 @@
         `</dl></article>`;
     }
 
-    function renderLastHandReview(review) {
-      const { gameId, mode, coins, denom, customStp, customPays, results, title, detail, rule } = review;
+    function reviewWagerText({ gameId, coins, customStp }) {
       const game = gameId === "custom" ? (customStp ? "Custom Super Triple Play" : "Custom Paytable") :
         gameId === "stp_jacks" ? "Royal Caribbean STP Jacks" : PAYTABLE_MAP[gameId].label;
-      const wager = `${coins} ${coins === 1 ? "coin" : "coins"}`;
+      return `${game} · ${coins} ${coins === 1 ? "coin" : "coins"}`;
+    }
+
+    function renderArchivedHand(panel, review, prefix = "") {
+      const { denom, customPays, results, title, detail, rule } = review;
       const denomination = denom === null ? "Original denomination unavailable" : `${wagerMoney(denom)} per coin`;
-      el.lastHandReview.querySelector("#lastHandContext").textContent =
-        `${LAST_HAND_MODES.get(mode)} · ${game} · ${wager} · ${denomination}`;
-      el.lastHandReview.querySelector("#lastHandResults").innerHTML = results.map((result, i) =>
+      panel.querySelector("[data-archived-context]").textContent = `${prefix}${reviewWagerText(review)} · ${denomination}`;
+      panel.querySelector("[data-archived-results]").innerHTML = results.map((result, i) =>
         lastHandResultMarkup(result, denom, results.length === 2 ? (i === 0 ? "Hand A · " : "Hand B · ") : "")).join("");
-      el.lastHandReview.querySelector("#lastHandExplanation").textContent = `${title}. ${detail}`;
-      const remember = el.lastHandReview.querySelector("#lastHandRemember");
+      panel.querySelector("[data-archived-why]").textContent = `${title}. ${detail}`;
+      const remember = panel.querySelector("[data-archived-rule]");
       remember.querySelector("span").textContent = rule;
       remember.hidden = !rule;
-      const pays = el.lastHandReview.querySelector("#lastHandPays");
+      const pays = panel.querySelector("[data-archived-pays]");
       pays.hidden = !customPays;
       pays.open = false;
       if (customPays) {
@@ -7720,6 +7919,104 @@
           "Four 2s–4s", "Four aces", "Straight flush", "Royal flush"];
         pays.querySelector("p").textContent = categories.map((name, i) => `${name} ${customPays[i]}`).join(" · ") + " credits";
       }
+    }
+
+    const quizCreditFormat = new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 });
+    function quizLossLabel(credits) {
+      const amount = credits > 0 && credits < 0.000001 ? "<0.000001" : quizCreditFormat.format(credits);
+      return `${amount} ${credits === 1 ? "credit" : "credits"} lost`;
+    }
+
+    function quizRecapCoverage(recap) {
+      const count = recap.entries.reduce((sum, entry) => sum + entry.review.results.length, 0);
+      return count < recap.total ? `${count} of ${recap.total} hands available to review.` : "";
+    }
+
+    function renderQuizCompletion(recap, isNewBest) {
+      quizCompletionPress = null;
+      const pack = QUIZ_PACKS.find(quiz => quiz.id === recap.packId);
+      const accuracy = quizRecapAccuracy(recap);
+      el.quizCompleteTitle.textContent = `${pack.title}${isNewBest ? " · New best" : " complete"}`;
+      el.quizCompleteWager.textContent = reviewWagerText(recap);
+      el.quizCompleteScore.textContent = `${recap.correct}/${recap.total}`;
+      el.quizCompleteEvAccuracy.textContent = accuracy ?? "—";
+      const coverage = quizRecapCoverage(recap);
+      const loss = `${quizLossLabel(recap.evLostCredits)} across the round.`;
+      el.quizCompleteSub.textContent = coverage ? `${loss} ${coverage} EV accuracy needs every hand.` : loss;
+      el.quizReviewBtn.hidden = recap.entries.length === 0;
+    }
+
+    function quizRecapEntryLoss(entry) {
+      return entry.review.results.reduce((total, answer) => total + (answer.outcome === "correct"
+        ? 0 : Math.max(0, answer.bestCredits - answer.userCredits)), 0);
+    }
+
+    function quizRecapEntryTitle({ index, review }) {
+      return review.results.length === 2 ? `Pair ${index / 2 + 1}` : `Hand ${index + 1}`;
+    }
+
+    function quizRecapRow(entry, loss) {
+      const { results } = entry.review;
+      const title = quizRecapEntryTitle(entry);
+      const correct = results.filter(answer => answer.outcome === "correct").length;
+      const outcome = results.length === 2 ? `${correct}/2 exact` : LAST_HAND_OUTCOMES.get(results[0].outcome);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "quiz-card";
+      button.innerHTML = '<div><div class="quiz-card-title"></div><div class="quiz-card-sub"></div></div>';
+      button.querySelector(".quiz-card-title").textContent = `${title} · ${outcome}`;
+      const detail = button.querySelector(".quiz-card-sub");
+      for (const [index, answer] of results.entries()) {
+        const cards = document.createElement("span");
+        cards.textContent = (results.length === 2 ? (index ? "B  " : "A  ") : "") + answer.cards.map(plainCardLabel).join("   ");
+        detail.appendChild(cards);
+      }
+      if (loss > 0) {
+        const cost = document.createElement("span");
+        cost.className = "quiz-recap-loss";
+        cost.textContent = quizLossLabel(loss);
+        detail.appendChild(cost);
+      }
+      button.addEventListener("click", () => openQuizRecapHand(entry, button));
+      return button;
+    }
+
+    let quizRecapSelection = null;
+
+    function openQuizRecapHand(entry, button) {
+      quizRecapSelection = button;
+      el.quizRecapList.hidden = true;
+      el.quizRecapDetail.hidden = false;
+      const heading = el.quizRecapDetail.querySelector("h3");
+      heading.textContent = quizRecapEntryTitle(entry);
+      renderArchivedHand(el.quizRecapDetail, entry.review);
+      el.quizRecapReview.scrollTop = 0;
+      heading.focus({ preventScroll: true });
+    }
+
+    function openQuizRecap(opener) {
+      const recap = appState.quizRecap;
+      if (!recap?.entries.length) return;
+      quizRecapSelection = null;
+      el.quizRecapList.hidden = false;
+      el.quizRecapDetail.hidden = true;
+      const pack = QUIZ_PACKS.find(quiz => quiz.id === recap.packId);
+      const intro = document.createElement("p");
+      intro.textContent = `${pack.title} · ${reviewWagerText(recap)}`;
+      const coverage = document.createElement("p");
+      coverage.textContent = quizRecapCoverage(recap);
+      coverage.hidden = !coverage.textContent;
+      el.quizRecapList.replaceChildren(intro, coverage);
+      const entries = recap.entries.map(entry => ({ entry, loss: quizRecapEntryLoss(entry) }));
+      const missed = entries.filter(row => row.loss > 0).sort((a, b) => b.loss - a.loss);
+      const correct = entries.filter(row => row.loss === 0);
+      for (const [title, rows] of [["Missed hands", missed], ["Correct holds", correct]]) {
+        if (!rows.length) continue;
+        const heading = document.createElement("h3");
+        heading.textContent = title;
+        el.quizRecapList.append(heading, ...rows.map(({ entry, loss }) => quizRecapRow(entry, loss)));
+      }
+      openHandReview(opener);
     }
 
     // =========================================================================
@@ -7812,8 +8109,29 @@
     el.checkBtn.addEventListener("blur", () => {
       handActionSpace = null;
     });
-    const reviewPanels = [el.holdExplanation, el.pairReview, el.lastHandReview];
+    const reviewPanels = [el.holdExplanation, el.pairReview, el.lastHandReview, el.quizRecapReview];
     let reviewReturnFocus = null;
+    let quizCompletionPress = null;
+    el.quizCompleteBox.addEventListener("pointerdown", event => {
+      const button = event.target.closest("button");
+      if (event.button === 0) quizCompletionPress = button ? { button, id: event.pointerId } : null;
+    });
+    el.quizCompleteBox.addEventListener("pointercancel", event => {
+      if (quizCompletionPress?.id === event.pointerId) quizCompletionPress = null;
+    });
+    for (const type of ["mousedown", "click"]) {
+      el.quizCompleteBox.addEventListener(type, event => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        // A touch that finishes the quiz can retarget its compatibility click to the summary.
+        const buttonActivation = type === "click" && event.detail === 0 && !event.pointerType;
+        const startedHere = quizCompletionPress?.button === button;
+        if (type === "click") quizCompletionPress = null;
+        if (buttonActivation || startedHere) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, true);
+    }
     el.verdictBox.addEventListener("click", event => {
       const showEvs = event.target.closest("[data-show-hold-evs]");
       if (showEvs) {
@@ -7826,8 +8144,19 @@
     el.checkerWhyBtn.addEventListener("click", () => openHandReview(el.checkerWhyBtn));
     el.lastHandBtn.addEventListener("click", () => {
       if (!appState.lastHand) return;
-      renderLastHandReview(appState.lastHand);
+      renderArchivedHand(el.lastHandReview, appState.lastHand, LAST_HAND_MODES.get(appState.lastHand.mode) + " · ");
       openHandReview(el.lastHandBtn);
+    });
+    el.quizReviewBtn.addEventListener("click", () => openQuizRecap(el.quizReviewBtn));
+    el.quizRecapAllHands.addEventListener("click", () => {
+      if (el.quizRecapDetail.hidden) {
+        el.quizRecapReview.scrollTop = 0;
+        el.quizRecapReview.querySelector("h2").focus({ preventScroll: true });
+        return;
+      }
+      el.quizRecapDetail.hidden = true;
+      el.quizRecapList.hidden = false;
+      quizRecapSelection?.focus();
     });
     function openHandReview(opener) {
       const panel = opener && document.getElementById(opener.dataset.review);
