@@ -4,12 +4,23 @@ from argparse import ArgumentParser
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 from zipfile import ZipFile
 
 import visible_plan as plan
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
-PREVIOUS_ANDROID_SHA256 = "684e58a6f0c8b851f7bd0de30ed3bae1724e97706e42ea08fdf42ce9eb39a9d9"
+PREVIOUS_ANDROID_RELEASES = {
+    "1.8.14": ("1.8.13", "684e58a6f0c8b851f7bd0de30ed3bae1724e97706e42ea08fdf42ce9eb39a9d9"),
+    "1.8.15": ("1.8.14", "f10249ef44aff30c5b2f116d96c7b87b9ab60f5084071d749a64fe9a18ded85d"),
+}
+NATIVE_GESTURE_REPORT = "native-gesture-result.json"
+NATIVE_GESTURE_RUNNER = "audit_native_press_drag.py"
+NATIVE_GESTURE_CASES = (
+    "firstPressBeforeRelease", "simultaneousPresses", "dragTouchesEveryCard",
+    "leftEdgeDragHoldsWithoutBack", "rightEdgeDragHoldsWithoutBack", "backOutsideRow",
+    "gutterStartLeavesHandUnchanged",
+)
 AXE_TAGS = {"wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"}
 ACCESSIBILITY_STATES = (
     "trainer-ready", "trainer-graded", "why-review", "ev-chart", "settings", "settings-zoom-enabled",
@@ -20,6 +31,51 @@ ACCESSIBILITY_STATES = (
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise SystemExit(message)
+
+
+def requires_native_gesture_results(version: str) -> bool:
+    return tuple(map(int, version.split("."))) >= (1, 8, 15)
+
+
+def previous_android_release(html: bytes) -> tuple[str, str, str]:
+    version = re.search(rb'<meta name="vp-trainer-version" content="(\d+\.\d+\.\d+)"', html)
+    require(version is not None, "The exact tested HTML must identify its trainer version.")
+    current = version[1].decode()
+    require(current in PREVIOUS_ANDROID_RELEASES or not requires_native_gesture_results(current),
+            f"Record the exact signed Android predecessor before verifying {current}.")
+    previous, digest = PREVIOUS_ANDROID_RELEASES.get(current, PREVIOUS_ANDROID_RELEASES["1.8.14"])
+    return current, previous, digest
+
+
+def verify_native_gesture_results(report: Path, candidate_sha: str, prior_sha: str, version: str) -> None:
+    require(report.is_file(), f"Missing mandatory Android touchscreen evidence {NATIVE_GESTURE_REPORT}.")
+    results = json.loads(report.read_bytes())
+    require(isinstance(results, dict) and type(results.get("schemaVersion")) is int and results["schemaVersion"] == 1 and
+            results.get("apkAfterSha256") == candidate_sha and results.get("apkBeforeSha256") == prior_sha,
+            "The Android touchscreen evidence must match the exact signed candidate and published predecessor.")
+    runner = Path(__file__).with_name("android") / NATIVE_GESTURE_RUNNER
+    require(runner.is_file() and results.get("runnerSha256") == sha256(runner.read_bytes()).hexdigest(),
+            "The Android touchscreen evidence must come from the current native gesture runner.")
+    webview = results.get("webViewVersion")
+    require(type(results.get("sdkInt")) is int and results["sdkInt"] >= 29 and
+            isinstance(webview, str) and bool(webview.strip()),
+            "Android touchscreen evidence must identify an API 29+ runtime and its WebView version.")
+    cases = NATIVE_GESTURE_CASES
+    if version == "1.8.15":
+        cases += ("unchangedRowGeometry", "baselineLeftEdgeNavigatesBack")
+    failures = [name for name in cases if results.get(name) is not True]
+    require(not failures, f"The Android touchscreen evidence must pass every case. Unverified: {', '.join(failures)}.")
+    if version == "1.8.15":
+        verify_touch_release_geometry(results)
+
+
+def verify_touch_release_geometry(results: dict) -> None:
+    bounds = results.get("baselineCardBounds")
+    require(isinstance(bounds, list) and len(bounds) == 5 and bounds == results.get("candidateCardBounds") and
+            all(isinstance(box, list) and len(box) == 4 and all(type(value) is int for value in box) and
+                0 <= box[0] < box[2] and 0 <= box[1] < box[3] for box in bounds) and
+            all(a[2] < b[0] for a, b in zip(bounds, bounds[1:])),
+            "The Android touchscreen proof must measure the same five separate card bounds in both builds.")
 
 
 def verify_browser_results(html: bytes, report: Path) -> None:
@@ -86,6 +142,7 @@ def main() -> None:
     parser.add_argument("native_results", type=Path)
     parser.add_argument("--edge-results", type=Path, required=True)
     parser.add_argument("--native-overlap-results", type=Path, required=True)
+    parser.add_argument("--native-gesture-results", type=Path)
     parser.add_argument("--web-pinch-results", type=Path, required=True)
     parser.add_argument("--native-pinch-results", type=Path, required=True)
     parser.add_argument("--native-review-results", type=Path, required=True)
@@ -96,6 +153,7 @@ def main() -> None:
     args = parser.parse_args()
 
     html = args.tested_html.read_bytes()
+    version, prior_version, prior_sha = previous_android_release(html)
     with ZipFile(args.apk) as apk:
         require(apk.read("assets/index.html") == html,
                 "The APK does not contain the HTML tested in the browser suite.")
@@ -107,6 +165,11 @@ def main() -> None:
     apk_sha = sha256(args.apk.read_bytes()).hexdigest()
     require(apk_sha == native.get("apkAfterSha256"),
             "The native results must come from the exact signed APK being published.")
+    has_card_gestures = requires_native_gesture_results(version)
+    if has_card_gestures:
+        require(args.native_gesture_results is not None,
+                "Supply --native-gesture-results for the mandatory Android touchscreen evidence.")
+        verify_native_gesture_results(args.native_gesture_results, apk_sha, prior_sha, version)
     overlap = json.loads(args.native_overlap_results.read_text())
     require(apk_sha == overlap.get("apkAfterSha256") and overlap.get("holdCommittedBeforeGrade") is True and
             overlap.get("gradedOnFirstTap") is True and overlap.get("heldMask") == 1 and
@@ -124,21 +187,26 @@ def main() -> None:
             native.get("diagonal", {}).get("heldMask") == 1 and
             native.get("drawDrift", {}).get("gradedOnFirstTap") is True,
             "Small finger drift must not drop a native Hold or Draw tap.")
+    if has_card_gestures:
+        require(native.get("pan", {}).get("heldMask") == 1,
+                "A vertical drag starting on a card must preserve its first-press Hold.")
     duplicate = native.get("duplicate", {})
     require(duplicate.get("gradedOnce") is True and duplicate.get("sameHand") is True,
             "A rapid repeat tap must leave the same hand graded once.")
-    require(native.get("apkBeforeSha256") == PREVIOUS_ANDROID_SHA256 and
+    require(native.get("apkBeforeSha256") == prior_sha and
             native.get("savedPracticeBytesPreserved") is True and native.get("oldGradeAndStatsReopened") is True,
-            "Updating the published 1.8.13 Android app in place must preserve its practice.")
+            f"Updating the published {prior_version} Android app in place must preserve its practice.")
     require(native.get("twoFingerHoldsPreserved") is True and native.get("whyModalAndAndroidBack") is True,
             "The signed APK must preserve simultaneous Hold taps and return to the same hand with Android Back.")
     edges = json.loads(args.edge_results.read_text())
+    edge_checks = ("cardEdgeHeld", "drawEdgeGradedOnce", "heldLabelReleased", "drawReleaseOnCardIgnored")
+    if has_card_gestures:
+        edge_checks += ("neighborDragHoldsBothCards", "canceledDrawIgnored", "canceledHoldKeepsPress")
+    else:
+        edge_checks += ("otherCardNotSelected", "canceledTouchIgnored")
     require(apk_sha == edges.get("apkAfterSha256") and
-            all(edges.get(key) is True for key in (
-                "cardEdgeHeld", "drawEdgeGradedOnce", "heldLabelReleased",
-                "otherCardNotSelected", "drawReleaseOnCardIgnored", "canceledTouchIgnored",
-            )),
-            "The exact signed APK must pass edge taps, HELD label taps, and rejected touch releases.")
+            all(edges.get(key) is True for key in edge_checks),
+            "The exact signed APK must pass edge taps, HELD label taps, and Draw release protection.")
     web_pinch = json.loads(args.web_pinch_results.read_text())
     html_sha = sha256(html).hexdigest()
     control = web_pinch.get("baseline", {})

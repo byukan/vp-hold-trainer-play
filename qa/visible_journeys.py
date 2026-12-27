@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
 import json
 import re
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator, TypedDict
 
 from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
 import visible_plan as plan
@@ -255,14 +256,157 @@ def overlapping_hold_draw(page: Page, evidence: Path) -> None:
     }""", arg=hands)
 
 
+class Contact(TypedDict):
+    id: int
+    x: float
+    y: float
+
+
+def contact_on(control: Locator, contact_id: int, *, left_edge: bool = False) -> Contact:
+    expect(control).to_be_in_viewport(ratio=1)
+    box = control.bounding_box()
+    assert box
+    point: Contact = {"id": contact_id, "x": box["x"] + (2 if left_edge else box["width"] / 2),
+                      "y": box["y"] + box["height"] / 2}
+    assert control.evaluate("(node, p) => node.contains(document.elementFromPoint(p.x, p.y))", point), point
+    return point
+
+
+def dispatch_webkit_contacts(page: Page) -> Callable[[str, list[Contact]], None]:
+    # Playwright WebKit exposes taps but no native multi-contact or drag injection.
+    # Send the pointer events at the same hit coordinates and retain the starting target.
+    active: dict[int, tuple[Contact, Contact]] = {}
+
+    def send(phase: str, points: list[Contact]) -> None:
+        event_type = {"touchStart": "pointerdown", "touchMove": "pointermove",
+                      "touchEnd": "pointerup", "touchCancel": "pointercancel"}[phase]
+        points = points or [latest for _, latest in active.values()]
+        if phase == "touchStart":
+            points = [point for point in points if point["id"] not in active]
+            active.update((point["id"], (point, point)) for point in points)
+        changes = [{"point": point, "origin": active[point["id"]][0]} for point in points]
+        page.evaluate("""([type, changes]) => {
+          const pressed = type === 'pointerdown' || type === 'pointermove';
+          for (const {point, origin} of changes) {
+            const target = document.elementFromPoint(origin.x, origin.y);
+            if (!target) throw new Error('Contact origin is outside the document');
+            target.dispatchEvent(new PointerEvent(type, {
+              bubbles: true, cancelable: true, pointerType: 'touch',
+              pointerId: point.id + 17, isPrimary: point.id === 0,
+              button: type === 'pointermove' ? -1 : 0, buttons: pressed ? 1 : 0,
+              clientX: point.x, clientY: point.y
+            }));
+          }
+        }""", [event_type, changes])
+        if phase == "touchEnd" or phase == "touchCancel":
+            for point in points:
+                del active[point["id"]]
+        elif phase == "touchMove":
+            for point in points:
+                active[point["id"]] = active[point["id"]][0], point
+
+    return send
+
+
+@contextmanager
+def card_contacts(page: Page) -> Iterator[Callable[[str, list[Contact]], None]]:
+    if page.context.browser.browser_type.name == "webkit":
+        yield dispatch_webkit_contacts(page)
+        return
+    client = page.context.new_cdp_session(page)
+    try:
+        yield lambda phase, points: client.send("Input.dispatchTouchEvent", {"type": phase, "touchPoints": points})
+    finally:
+        client.detach()
+
+
+def assert_held_cards(cards: Locator, expected_indexes: list[int]) -> None:
+    announced, visible = cards.evaluate_all("""slots => [
+      slots.flatMap((slot, index) => slot.getAttribute('aria-pressed') === 'true' ? [index] : []),
+      slots.flatMap((slot, index) => slot.classList.contains('held') ? [index] : [])
+    ]""")
+    assert announced == visible == expected_indexes, (
+        f"Held cards announced {announced}, visible {visible}, expected {expected_indexes}"
+    )
+
+
+def hold_on_contact(page: Page, evidence: Path) -> None:
+    cards = card_buttons(page)
+    action = page.get_by_role("button", name="DRAW", exact=True)
+    card = contact_on(cards.first, 0, left_edge=True)
+    draw = contact_on(action, 1)
+    with card_contacts(page) as send:
+        send("touchStart", [card])
+        assert_held_cards(cards, [0])
+        send("touchStart", [card, draw])
+        send("touchEnd", [draw])
+        # Grade while the other contact is still down.
+        expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_visible()
+        send("touchEnd", [])
+    assert_held_cards(cards, [0])
+    assert page.evaluate("""() => {
+      const state = JSON.parse(localStorage.getItem('vp_hold_trainer_state_v1'));
+      return state.trainerCheckpoint.checked && state.trainerCheckpoint.heldMask === 1 &&
+        state.stats['stp_jacks::trainer'].hands === 1;
+    }"""), "The first Draw must grade the held card exactly once"
+    page.screenshot(path=evidence / "draw-while-card-down.png")
+
+
+def simultaneous_card_contacts(page: Page, evidence: Path) -> None:
+    cards = card_buttons(page)
+    first, last = contact_on(cards.first, 0), contact_on(cards.last, 1)
+    first_drift, last_drift = {**first, "x": first["x"] + 12}, {**last, "x": last["x"] - 12}
+    with card_contacts(page) as send:
+        send("touchStart", [first, last])
+        assert_held_cards(cards, [0, 4])
+        send("touchMove", [first_drift, last_drift])
+        assert_held_cards(cards, [0, 4])
+        page.screenshot(path=evidence / "both-fingers-down.png")
+        send("touchEnd", [last_drift])
+        assert_held_cards(cards, [0, 4])
+        send("touchEnd", [])
+    assert_held_cards(cards, [0, 4])
+    cards.last.press("Space")
+    assert_held_cards(cards, [0])
+
+
+def swipe_visible_cards(page: Page, start_index: int, end_index: int) -> None:
+    cards = card_buttons(page)
+    start = contact_on(cards.nth(start_index), 0, left_edge=start_index == 0)
+    end = contact_on(cards.nth(end_index), 0)
+    with card_contacts(page) as send:
+        send("touchStart", [start])
+        send("touchMove", [end])
+        assert_held_cards(cards, [0, 1, 2, 3, 4])
+        send("touchMove", [start])
+        assert_held_cards(cards, [0, 1, 2, 3, 4])
+        send("touchEnd", [])
+    assert_held_cards(cards, [0, 1, 2, 3, 4])
+
+
+def sparse_card_swipe(page: Page, evidence: Path) -> None:
+    swipe_visible_cards(page, 0, 4)
+    page.screenshot(path=evidence / "five-cards-held.png")
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_visible()
+    assert_held_cards(card_buttons(page), [0, 1, 2, 3, 4])
+
+
+def reverse_card_swipe(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 20)
+    assert_held_cards(card_buttons(page), [2, 4])
+    swipe_visible_cards(page, 4, 0)
+    page.screenshot(path=evidence / "five-cards-held-after-reverse-swipe.png")
+
+
 def pinch_policy(page: Page, _evidence: Path) -> None:
-    surfaces = ["html", "body", ".app", ".cards-grid", ".card-slot", ".card-face",
-                ".settings-panel", "#evPanel .panel-body", ".verdict", ".hand-review",
+    surfaces = ["html", "body", ".app", ".settings-panel", "#evPanel .panel-body", ".verdict", ".hand-review",
                 ".log-list", ".selftest-list"]
     actions = {selector: page.locator(selector).first.evaluate("node => getComputedStyle(node).touchAction")
                for selector in surfaces}
     assert all("pan-y" in action.split() and "pinch-zoom" not in action.split()
                for action in actions.values()), actions
+    assert page.locator("#cardsGrid").evaluate("node => getComputedStyle(node).touchAction") == "none"
     assert page.locator(".cards-grid").evaluate("""node =>
       ['gesturestart', 'gesturechange'].every(type =>
         !node.dispatchEvent(new Event(type, {bubbles: true, cancelable: true})))

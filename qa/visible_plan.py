@@ -52,6 +52,10 @@ DETAIL_CASES = [
     (320, 488, "Rapid Deal and first-tap Draw with and without holds", "first_tap_draw"),
     (390, 844, "Edge taps on Hold and Draw", "edge_taps"),
     (390, 844, "Overlapping Hold and Draw grade committed card", "overlapping_hold_draw"),
+    (320, 488, "Hold registers on contact before Draw or release", "hold_on_contact"),
+    (390, 844, "Both simultaneous card contacts hold before release", "simultaneous_card_contacts"),
+    (320, 488, "One sparse swipe holds all five cards", "sparse_card_swipe"),
+    (390, 844, "Reverse swipe preserves already held cards", "reverse_card_swipe"),
     (390, 844, "Pinch policy on playfield and scroll panels", "pinch_policy"),
     (320, 488, "Inline EV and explanation above cards", "inline_review_above_hand"),
     (390, 844, "Inline EV and explanation above cards", "inline_review_above_hand"),
@@ -63,6 +67,7 @@ DETAIL_CASES = [
     (320, 488, "Populated Replay, chart, retests and isolated progress", "populated_replay"),
 ]
 LANDSCAPE_DETAILS = [
+    (480, 320, "Both simultaneous card contacts hold before release", "simultaneous_card_contacts"),
     (480, 280, "Text spacing preserves verdict and review content", "text_spacing_review"),
     (653, 280, "Landscape inline Why and EV visible", "landscape_inline_review"),
     (459, 280, "Compact landscape first-fold Draw, Why and wager", "compact_landscape_review"),

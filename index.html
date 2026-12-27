@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.14" />
+  <meta name="vp-trainer-version" content="1.8.15" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -326,7 +326,10 @@
       touch-action: var(--card-touch-action);
     }
     .card-face { touch-action: var(--card-touch-action); }
-    .android-trainer body.hand-in-play .card-slot, .android-trainer .deal-draw { touch-action: none; }
+    .cards-grid.hold-input-active, .hold-input-active :is(.card-slot, .card-face),
+    .android-trainer .deal-draw { touch-action: none; }
+    .browser-zoom .cards-grid.hold-input-active,
+    .browser-zoom .hold-input-active :is(.card-slot, .card-face) { touch-action: pinch-zoom; }
     .hold-badge {
       position: absolute;
       top: -23px;
@@ -4726,12 +4729,12 @@
       cardSlots.push(btn);
     }
 
-    // Vertical page gestures stay native. Track each contact because browsers
-    // can omit click events when two fingers touch the screen together.
+    // Track direct contacts independently. A secondary finger may never get a click.
     const SWIPE_START_SLOP = 8;
     const TOUCH_TAP_SLOP = 16;
     const TOUCH_RELEASE_MARGIN = 6;
     const cardPointers = new Map();
+    let cardPinch = null;
     let cardDrag = null;
 
     function cardIndexAtPoint(clientX, clientY) {
@@ -4743,24 +4746,120 @@
       return Number.isInteger(idx) && idx >= 0 && idx < 5 ? idx : -1;
     }
 
-    el.cardsGrid.addEventListener("pointerdown", (e) => {
-      if (appState.mode === "checker" || checked || currentHand.length !== 5 || e.button !== 0) return;
-      const idx = cardIndexAtPoint(e.clientX, e.clientY);
-      if (idx === -1) return;
-      const pointer = { x: e.clientX, y: e.clientY, index: idx, hand: currentHand, moved: false };
-      cardPointers.set(e.pointerId, pointer);
-      if (appState.soundOn) ensureAudio();
-      if (cardPointers.size !== 1) {
-        finishCardDrag();
-        return;
+    el.cardsGrid.addEventListener("pointerdown", event => {
+      if (appState.mode === "checker" || checked || currentHand.length !== 5 || event.button !== 0) return;
+      const index = cardIndexAtPoint(event.clientX, event.clientY);
+      if (event.pointerType === "touch" || event.pointerType === "pen") {
+        startCardPointer(event, index);
+      } else if (index >= 0 && event.isPrimary) {
+        endCardDrag();
+        cardDrag = {
+          pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+          index, startIndex: index, hand: currentHand, moved: false,
+          previewMask: heldMask, holdOn: (heldMask & (1 << index)) === 0,
+          horizontal: false, ticks: []
+        };
+        if (appState.soundOn) ensureAudio();
       }
-      if (!e.isPrimary) return;
-      cardDrag = {
-        pointerId: e.pointerId, ...pointer,
-        previewMask: heldMask, holdOn: (heldMask & (1 << idx)) === 0,
-        horizontal: false, ticks: []
-      };
     });
+
+    function startCardPointer(event, index) {
+      finishCardDrag();
+      const start = { x: event.clientX, y: event.clientY };
+      const startBit = index >= 0 ? 1 << index : 0;
+      const peers = [...cardPointers.values()];
+      const pointer = {
+        start, last: start, hand: currentHand, type: event.pointerType,
+        bounds: cardSlots.map(slot => slot.getBoundingClientRect()),
+        startBit, visited: startBit, changed: 0, sweeping: false, pinching: false, ticks: []
+      };
+      cardPointers.set(event.pointerId, pointer);
+      const peer = peers[0];
+      cardPinch = peers.length === 1 && peer.type === "touch" && pointer.type === "touch" &&
+        peer.visited === peer.startBit && !peer.pinching ? [peer, pointer] : null;
+      if (!startBit || peers.some(contact => contact.startBit === startBit && !contact.pinching)) return;
+      pointer.changed = startBit;
+      const tick = playSound("click");
+      if (tick) pointer.ticks.push(tick);
+      updateHeldMask(heldMask ^ startBit);
+    }
+
+    function segmentAxis(start, end, low, high) {
+      if (start === end) return start >= low && start < high ? [-Infinity, Infinity] : [Infinity, -Infinity];
+      const entry = (low - start) / (end - start);
+      const exit = (high - start) / (end - start);
+      return [Math.min(entry, exit), Math.max(entry, exit)];
+    }
+
+    function segmentCrossesCard(from, to, { left, top, right, bottom }) {
+      const [xIn, xOut] = segmentAxis(from.x, to.x, left, right);
+      const [yIn, yOut] = segmentAxis(from.y, to.y, top, bottom);
+      return Math.max(xIn, yIn, 0) < Math.min(xOut, yOut, 1);
+    }
+
+    function finishCardPinch() {
+      if (!cardPinch) return;
+      const [first, second] = cardPinch;
+      cardPinch = null;
+      for (const pointer of [first, second]) {
+        pointer.pinching = true;
+        stopPendingCardDragTicks(pointer);
+      }
+      updateHeldMask(heldMask ^ first.changed ^ second.changed);
+    }
+
+    function detectCardPinch(pointer) {
+      if (!cardPinch?.includes(pointer)) return;
+      const [first, second] = cardPinch;
+      const x = second.start.x - first.start.x;
+      const y = second.start.y - first.start.y;
+      const distance = Math.hypot(x, y);
+      if (!distance) return;
+      const travel = contact => (contact.last.x - contact.start.x) * x + (contact.last.y - contact.start.y) * y;
+      const a = travel(first) / distance;
+      const b = travel(second) / distance;
+      // A pinch moves both fingers in opposite directions along their original axis.
+      if (a * b < 0 && Math.min(Math.abs(a), Math.abs(b)) >= TOUCH_TAP_SLOP) finishCardPinch();
+    }
+
+    function sampleCardSweep(pointer, event) {
+      if (pointer.pinching) return 0;
+      const end = { x: event.clientX, y: event.clientY };
+      const start = pointer.last;
+      pointer.last = end;
+      detectCardPinch(pointer);
+      if (pointer.pinching || !pointer.startBit || !pointer.sweeping &&
+          Math.hypot(end.x - pointer.start.x, end.y - pointer.start.y) < SWIPE_START_SLOP) return 0;
+
+      const from = pointer.sweeping ? start : pointer.start;
+      pointer.sweeping = true;
+      let picked = 0;
+      // The segment keeps fast input from skipping cards between delivered samples.
+      pointer.bounds.forEach((box, index) => {
+        if (segmentCrossesCard(from, end, box)) picked |= 1 << index;
+      });
+      picked &= ~pointer.visited;
+      if (!picked) return 0;
+      const firstCrossing = pointer.visited === pointer.startBit;
+      pointer.visited |= picked;
+      return picked | (firstCrossing ? pointer.startBit : 0);
+    }
+
+    function sweepCardPointer(pointer, event, withSound) {
+      if (pointer.pinching || checked || currentHand !== pointer.hand) return;
+      let picked = 0;
+      for (const sample of event.getCoalescedEvents?.() ?? []) picked |= sampleCardSweep(pointer, sample);
+      picked |= sampleCardSweep(pointer, event);
+      const added = picked & ~heldMask;
+      if (!added || pointer.pinching) return;
+      pointer.changed ^= added;
+      if (withSound) {
+        for (let i = 0; i < cardSlots.length; i++) {
+          if (added & (1 << i)) playCardDragTick(pointer);
+        }
+      }
+      updateHeldMask(heldMask | added);
+    }
 
     function dragIndexAtPoint(clientX, clientY) {
       const index = cardIndexAtPoint(clientX, clientY);
@@ -4799,8 +4898,6 @@
       }
       const idx = dragIndexAtPoint(e.clientX, e.clientY);
       if (idx === -1) return true;
-      // A short touch that crosses a narrow gutter is still a tap, not a multi-card swipe.
-      if (e.pointerType === "touch" && idx !== drag.index && !crossedTapSlop(drag, e)) return true;
       drag.horizontal = true;
       let i = drag.index;
       const step = idx < i ? -1 : 1;
@@ -4830,16 +4927,15 @@
       return Math.hypot(dx, dy) <= TOUCH_RELEASE_MARGIN;
     }
 
-    window.addEventListener("pointermove", (e) => {
-      const pointer = cardPointers.get(e.pointerId);
-      if (!pointer) return;
-      if ((e.pointerType === "mouse" && e.buttons === 0) || checked || currentHand !== pointer.hand) {
-        finishCardPointer(e);
-        return;
-      }
-      if (crossedTapSlop(pointer, e)) pointer.moved = true;
-      if (cardDrag?.pointerId === e.pointerId && !previewCardDrag(cardDrag, e, true)) {
-        finishCardDrag();
+    window.addEventListener("pointermove", event => {
+      const pointer = cardPointers.get(event.pointerId);
+      if (pointer) {
+        sweepCardPointer(pointer, event, true);
+      } else if (cardDrag?.pointerId === event.pointerId) {
+        if (crossedTapSlop(cardDrag, event)) cardDrag.moved = true;
+        if (event.buttons === 0 || checked || currentHand !== cardDrag.hand || !previewCardDrag(cardDrag, event, true)) {
+          finishCardDrag();
+        }
       }
     });
 
@@ -4853,39 +4949,44 @@
       // The last card can appear only in the release sample on a quick swipe.
       if (released) previewCardDrag(drag, e, false);
       if (!drag.horizontal) return false;
-      if (released && drag.previewMask !== heldMask) {
-        heldMask = drag.previewMask;
-        saveActiveHand();
-      }
-      renderCards(0);
+      if (released && drag.previewMask !== heldMask) updateHeldMask(drag.previewMask);
+      else renderCards(0);
       return true;
     }
 
-    function finishCardPointer(e) {
-      const pointer = cardPointers.get(e.pointerId);
-      if (!pointer) return;
-      cardPointers.delete(e.pointerId);
-      const finishedSwipe = cardDrag?.pointerId === e.pointerId && finishCardDrag(e);
-      if (finishedSwipe || e.type !== "pointerup" || checked || currentHand !== pointer.hand || pointer.moved ||
-          crossedTapSlop(pointer, e)) return;
-      if (cardIndexAtPoint(e.clientX, e.clientY) === pointer.index || touchEndsNear(cardSlots[pointer.index], e)) {
-        applyCardHold(pointer.index);
+    function finishCardPointer(event) {
+      const pointer = cardPointers.get(event.pointerId);
+      const released = event.type === "pointerup";
+      if (pointer) {
+        if (released) sweepCardPointer(pointer, event, false);
+        else if (pointer.type === "touch" && !pointer.pinching && trainerInputPreferences.browserZoom) {
+          // With browser zoom enabled, a pinch may start with the other finger outside the row.
+          if (cardPinch?.includes(pointer)) finishCardPinch();
+          else updateHeldMask(heldMask ^ pointer.changed);
+        }
+        if (cardPinch?.includes(pointer)) cardPinch = null;
+        cardPointers.delete(event.pointerId);
+        stopPendingCardDragTicks(pointer);
+        return;
       }
+      const drag = cardDrag;
+      if (drag?.pointerId !== event.pointerId || finishCardDrag(event) || !released ||
+          checked || currentHand !== drag.hand || drag.moved || crossedTapSlop(drag, event)) return;
+      if (cardIndexAtPoint(event.clientX, event.clientY) === drag.startIndex) applyCardHold(drag.startIndex);
     }
 
     function endCardDrag() {
+      for (const pointer of cardPointers.values()) stopPendingCardDragTicks(pointer);
       cardPointers.clear();
+      cardPinch = null;
       finishCardDrag();
     }
 
     window.addEventListener("pointerup", finishCardPointer);
     window.addEventListener("pointercancel", finishCardPointer);
-    window.addEventListener("blur", () => endCardDrag());
-    window.addEventListener("resize", () => {
-      // Cancel swipe previews on reflow. A pending tap can still release on its card.
-      if (cardDrag?.horizontal) endCardDrag();
-      else finishCardDrag();
-    });
+    window.addEventListener("blur", endCardDrag);
+    window.addEventListener("resize", endCardDrag);
+    window.addEventListener("scroll", endCardDrag, { passive: true });
     window.addEventListener("pagehide", endCardDrag);
 
     const CHECKER_SUIT_ORDER = [3, 2, 0, 1];
@@ -5318,6 +5419,7 @@
 
     function renderCards(bestHighlightMask, wrongHighlightMask, closeHighlightMask) {
       if (checked || appState.mode === "checker") el.dealtWinner.textContent = "";
+      el.cardsGrid.classList.toggle("hold-input-active", !checked && appState.mode !== "checker" && currentHand.length === 5);
       const hl = typeof bestHighlightMask === "number" ? bestHighlightMask : 0;
       const wrongHl = typeof wrongHighlightMask === "number" ? wrongHighlightMask : 0;
       const closeHl = typeof closeHighlightMask === "number" ? closeHighlightMask : 0;
@@ -5623,8 +5725,13 @@
     }
 
     function applyCardHold(idx) {
-      heldMask ^= (1 << idx);
       playSound("click");
+      updateHeldMask(heldMask ^ (1 << idx));
+    }
+
+    function updateHeldMask(nextMask) {
+      if (heldMask === nextMask) return;
+      heldMask = nextMask;
       renderCards(0);
       syncEvPanel();
       saveActiveHand();
@@ -7734,9 +7841,52 @@
       return paysOpen && el.evPanel.style.display !== "none";
     }
 
+    let androidCardBoundsFrame = 0;
+    let lastAndroidCardBounds = null;
+
+    function androidOverlayOpen() {
+      return el.settingsPanel.classList.contains("open") || paysPanelVisible() || reviewPanels.some(panel => panel.open);
+    }
+
+    function androidCardsActionable() {
+      return !document.hidden && !checked && document.body.classList.contains("hand-in-play") && !androidOverlayOpen();
+    }
+
+    function sendAndroidCardBounds(bounds) {
+      if (lastAndroidCardBounds && bounds.every((value, index) => value === lastAndroidCardBounds[index])) return;
+      lastAndroidCardBounds = bounds;
+      window.VpTrainerDevice.setCardGestureBounds(...bounds);
+    }
+
+    function queueAndroidCardBounds() {
+      if (!window.VpTrainerDevice?.setCardGestureBounds) return;
+      if (!androidCardsActionable()) {
+        sendAndroidCardBounds([0, 0, 0, 0, 0]);
+        return;
+      }
+      if (androidCardBoundsFrame) return;
+      androidCardBoundsFrame = requestAnimationFrame(() => {
+        androidCardBoundsFrame = 0;
+        if (!androidCardsActionable()) return;
+        const first = cardSlots[0].getBoundingClientRect();
+        const last = cardSlots[cardSlots.length - 1].getBoundingClientRect();
+        const left = Math.max(0, first.left);
+        const right = Math.min(window.innerWidth, last.right);
+        const top = Math.max(0, first.top);
+        const bottom = Math.min(window.innerHeight, first.bottom);
+        sendAndroidCardBounds(right > left && bottom > top ? [window.innerWidth, left, top, right, bottom] : [0, 0, 0, 0, 0]);
+      });
+    }
+
     function syncAndroidBackHandler() {
-      window.VpTrainerDevice?.setOverlayBackEnabled?.(
-        el.settingsPanel.classList.contains("open") || paysPanelVisible() || reviewPanels.some(panel => panel.open));
+      window.VpTrainerDevice?.setOverlayBackEnabled?.(androidOverlayOpen());
+      queueAndroidCardBounds();
+    }
+
+    if (window.VpTrainerDevice?.setCardGestureBounds) {
+      window.addEventListener("resize", queueAndroidCardBounds);
+      window.addEventListener("scroll", queueAndroidCardBounds, { passive: true });
+      document.addEventListener("visibilitychange", queueAndroidCardBounds);
     }
 
     function dismissTrainerOverlay() {
