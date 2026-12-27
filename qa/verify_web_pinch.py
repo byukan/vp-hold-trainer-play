@@ -37,8 +37,10 @@ def center(target: Locator) -> tuple[float, float]:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
 
-def two_finger_gesture(client: CDPSession, target: Locator, outward: bool) -> None:
+def two_finger_gesture(client: CDPSession, target: Locator, outward: bool, *, touch_y: float | None = None) -> None:
     x, y = center(target)
+    if touch_y is not None:
+        y = touch_y
     widths = list(range(28, 116, 4))
     if not outward:
         widths.reverse()
@@ -63,17 +65,48 @@ def settle(page: Page) -> None:
     page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
 
 
-def assert_no_zoom(page: Page, client: CDPSession, selector: str) -> dict:
+def assert_no_zoom(page: Page, client: CDPSession, selector: str, *, touch_y: float | None = None) -> dict:
     target = page.locator(selector)
     expect(target).to_be_in_viewport()
     before = geometry(page, selector)
     assert before["scale"] == 1, before
     for outward in (True, False):
-        two_finger_gesture(client, target, outward)
+        two_finger_gesture(client, target, outward, touch_y=touch_y)
         settle(page)
         after = geometry(page, selector)
         assert after == before, (selector, "spread" if outward else "pinch", before, after)
     print(f"PASS Chromium spread and pinch keep {selector} fixed", flush=True)
+    return before
+
+
+def assert_blank_pinch_and_card_swipe(page: Page, client: CDPSession) -> dict:
+    row = page.locator(CARD_GRID)
+    cards = row.get_by_role("button")
+    box = row.bounding_box()
+    assert box and box["y"] > 20
+    blank_y = box["y"] - 18
+    assert page.evaluate("""([x, y]) => [x - 112, x - 28, x + 28, x + 112].every(
+        column => !document.elementFromPoint(column, y)?.closest('#cardsGrid, button, a, input, select')
+    )""", [box["x"] + box["width"] / 2, blank_y]), "The pinch must begin outside any card or control"
+    cards.first.tap()
+    before = assert_no_zoom(page, client, CARD_GRID, touch_y=blank_y)
+    expect(cards.first).to_have_attribute("aria-pressed", "true")
+    expect(row.locator(".held")).to_have_count(1)
+    print("PASS Chromium pinch away from the row leaves existing holds alone", flush=True)
+    cards.first.tap()
+    expect(row.locator(".held")).to_have_count(0)
+
+    first, last = center(cards.first), center(cards.last)
+    third, fourth = center(cards.nth(2)), center(cards.nth(3))
+    for expected in (5, 0):
+        touch(client, "touchStart", (0, *first), (1, *last))
+        touch(client, "touchMove", (0, *third), (1, *fourth))
+        touch(client, "touchEnd")
+        settle(page)
+        expect(row.locator(".held")).to_have_count(expected)
+        expect(page.locator(DRAW)).to_have_text("DRAW")
+        assert geometry(page, CARD_GRID) == before
+    print("PASS Chromium two-finger card strokes hold and release with fixed viewport geometry", flush=True)
     return before
 
 
@@ -163,8 +196,7 @@ def chromium_candidate(browser: Browser, url: str, evidence: Path) -> dict:
     try:
         client = page.context.new_cdp_session(page)
         page.screenshot(path=evidence / "candidate-before-pinch.png")
-        findings = {"cards": assert_no_zoom(page, client, CARD_GRID)}
-        expect(page.locator(f"{CARD_GRID} .held")).to_have_count(0)
+        findings = {"cards": assert_blank_pinch_and_card_swipe(page, client)}
         page.screenshot(path=evidence / "candidate-after-pinch.png")
         holds(page, client)
         print("PASS Chromium both simultaneous native touch holds register", flush=True)
@@ -187,7 +219,8 @@ def chromium_candidate(browser: Browser, url: str, evidence: Path) -> dict:
         page.get_by_role("button", name="Back to hand", exact=True).tap()
         expect(page.locator(DRAW)).to_have_text("DEAL")
         return {"htmlSha256": html_hash, "pinchAndSpreadFixed": True, "scrollWorks": True,
-                "twoFingerHoldWorks": True, "geometry": findings}
+                "twoFingerHoldWorks": True, "blankPinchPreservesHolds": True,
+                "twoFingerSwipeHoldsAndReleases": True, "geometry": findings}
     finally:
         page.context.close()
 

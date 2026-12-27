@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable, Iterator, TypedDict
 
 from playwright.sync_api import Browser, Error, Locator, Page, expect, sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 import visible_plan as plan
 
 HTML_LOADS: ContextVar[list[str] | None] = ContextVar("HTML_LOADS", default=None)
@@ -315,19 +316,41 @@ def card_contacts(page: Page) -> Iterator[Callable[[str, list[Contact]], None]]:
         return
     client = page.context.new_cdp_session(page)
     try:
-        yield lambda phase, points: client.send("Input.dispatchTouchEvent", {"type": phase, "touchPoints": points})
+        def send(phase: str, points: list[Contact]) -> None:
+            client.send("Input.dispatchTouchEvent", {"type": phase, "touchPoints": points})
+            if phase == "touchMove":
+                # Chromium may deliver a coalesced move in the next frame after one contact lifts.
+                page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+        yield send
     finally:
         client.detach()
 
 
-def assert_held_cards(cards: Locator, expected_indexes: list[int]) -> None:
+def assert_held_cards(cards: Locator, expected_indexes: list[int], stage: str = "") -> None:
     announced, visible = cards.evaluate_all("""slots => [
       slots.flatMap((slot, index) => slot.getAttribute('aria-pressed') === 'true' ? [index] : []),
       slots.flatMap((slot, index) => slot.classList.contains('held') ? [index] : [])
     ]""")
+    prefix = f"{stage}: " if stage else ""
     assert announced == visible == expected_indexes, (
-        f"Held cards announced {announced}, visible {visible}, expected {expected_indexes}"
+        f"{prefix}Held cards announced {announced}, visible {visible}, expected {expected_indexes}"
     )
+
+
+def assert_saved_hold(page: Page, expected_mask: int, checked: bool, grades: int) -> None:
+    saved_checkpoint = """() => {
+        const state = JSON.parse(localStorage.getItem('vp_hold_trainer_state_v1'));
+        const checkpoint = state?.trainerCheckpoint;
+        return [checkpoint?.heldMask, checkpoint?.checked, state?.stats?.['stp_jacks::trainer']?.hands ?? 0];
+    }"""
+    expected = [expected_mask, checked, grades]
+    # The UI updates on input. The cross-tab save lock can make durable storage follow a frame later.
+    try:
+        page.wait_for_function(f"expected => ({saved_checkpoint})().every((value, i) => value === expected[i])",
+                               arg=expected)
+    except PlaywrightTimeoutError as error:
+        actual = page.evaluate(saved_checkpoint)
+        raise AssertionError(f"Saved [hold mask, checked, practice count] was {actual}, expected {expected}") from error
 
 
 def hold_on_contact(page: Page, evidence: Path) -> None:
@@ -344,11 +367,7 @@ def hold_on_contact(page: Page, evidence: Path) -> None:
         expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_visible()
         send("touchEnd", [])
     assert_held_cards(cards, [0])
-    assert page.evaluate("""() => {
-      const state = JSON.parse(localStorage.getItem('vp_hold_trainer_state_v1'));
-      return state.trainerCheckpoint.checked && state.trainerCheckpoint.heldMask === 1 &&
-        state.stats['stp_jacks::trainer'].hands === 1;
-    }"""), "The first Draw must grade the held card exactly once"
+    assert_saved_hold(page, 1, checked=True, grades=1)
     page.screenshot(path=evidence / "draw-while-card-down.png")
 
 
@@ -370,33 +389,115 @@ def simultaneous_card_contacts(page: Page, evidence: Path) -> None:
     assert_held_cards(cards, [0])
 
 
-def swipe_visible_cards(page: Page, start_index: int, end_index: int) -> None:
+def swipe_visible_cards(page: Page, start_index: int, end_index: int,
+                        on_press: list[int], after_crossing: list[int],
+                        stage: str = "During the swipe", capture: Path | None = None) -> None:
     cards = card_buttons(page)
     start = contact_on(cards.nth(start_index), 0, left_edge=start_index == 0)
     end = contact_on(cards.nth(end_index), 0)
     with card_contacts(page) as send:
         send("touchStart", [start])
+        assert_held_cards(cards, on_press, "On the starting card")
         send("touchMove", [end])
-        assert_held_cards(cards, [0, 1, 2, 3, 4])
+        if capture:
+            page.screenshot(path=capture)
+        assert_held_cards(cards, after_crossing, stage)
         send("touchMove", [start])
-        assert_held_cards(cards, [0, 1, 2, 3, 4])
+        assert_held_cards(cards, after_crossing, "Revisiting cards in the same swipe")
         send("touchEnd", [])
-    assert_held_cards(cards, [0, 1, 2, 3, 4])
+    assert_held_cards(cards, after_crossing, "After lifting")
 
 
 def sparse_card_swipe(page: Page, evidence: Path) -> None:
-    swipe_visible_cards(page, 0, 4)
+    swipe_visible_cards(page, 0, 4, [0], [0, 1, 2, 3, 4])
     page.screenshot(path=evidence / "five-cards-held.png")
     viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
     expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_visible()
     assert_held_cards(card_buttons(page), [0, 1, 2, 3, 4])
+    assert_saved_hold(page, 31, checked=True, grades=1)
 
 
-def reverse_card_swipe(page: Page, evidence: Path) -> None:
-    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 20)
-    assert_held_cards(card_buttons(page), [2, 4])
-    swipe_visible_cards(page, 4, 0)
-    page.screenshot(path=evidence / "five-cards-held-after-reverse-swipe.png")
+def two_finger_card_swipe(page: Page, evidence: Path) -> None:
+    hand = ["5c", "Jh", "Qh", "Ks", "Ah"]
+    all_cards = [0, 1, 2, 3, 4]
+    for first_lift in (0, 1):
+        restore_deal(page, hand, 0)
+        cards = card_buttons(page)
+        starts = [contact_on(cards.first, 0), contact_on(cards.last, 1)]
+        ends = [contact_on(cards.nth(2), 0), contact_on(cards.nth(3), 1)]
+        with card_contacts(page) as send:
+            send("touchStart", starts)
+            assert_held_cards(cards, [0, 4], "Before moving either finger")
+            send("touchMove", ends)
+            page.screenshot(path=evidence / f"two-finger-swipe-first-lift-{first_lift}.png")
+            assert_held_cards(cards, all_cards, "After the two fingers move")
+            assert_saved_hold(page, 31, checked=False, grades=0)
+            send("touchEnd", [ends[first_lift]])
+            assert_held_cards(cards, all_cards, "After the first finger lifts")
+            send("touchMove", [starts[1 - first_lift]])
+            assert_held_cards(cards, all_cards, "While the remaining finger revisits held cards")
+            send("touchEnd", [])
+        assert_held_cards(cards, all_cards, "After both fingers lift")
+    restore_deal(page, hand, 0)
+    cards = card_buttons(page)
+    starts = [contact_on(cards.first, 0), contact_on(cards.last, 1)]
+    second_card = contact_on(cards.nth(1), 0)
+    returned = contact_on(cards.nth(1), 1)
+    with card_contacts(page) as send:
+        send("touchStart", starts)
+        send("touchMove", [second_card, starts[1]])
+        assert_held_cards(cards, [0, 1, 4], "Before the leading finger lifts")
+        send("touchEnd", [second_card])
+        send("touchMove", [returned])
+        assert_held_cards(cards, all_cards, "When the remaining finger crosses unvisited and already-visited cards")
+        page.screenshot(path=evidence / "continued-after-one-lift.png")
+        send("touchEnd", [])
+    assert_held_cards(cards, all_cards, "After the continued swipe")
+    viewport_tap(page, page.get_by_role("button", name="DRAW", exact=True), minimum_height=44)
+    expect(page.get_by_role("button", name="DEAL", exact=True)).to_be_visible()
+    assert_saved_hold(page, 31, checked=True, grades=1)
+
+
+def reversible_card_swipe(page: Page, evidence: Path) -> None:
+    swipe_visible_cards(page, 0, 1, [0], [0, 1], capture=evidence / "first-swipe.png")
+    swipe_visible_cards(page, 1, 0, [0], [], "During the second swipe", evidence / "second-swipe.png")
+    assert_saved_hold(page, 0, checked=False, grades=0)
+    swipe_visible_cards(page, 1, 0, [1], [0, 1])
+    swipe_visible_cards(page, 1, 0, [0], [])
+    page.reload()
+    assert_held_cards(card_buttons(page), [])
+
+
+def mixed_card_swipe(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 21)
+    assert_held_cards(card_buttons(page), [0, 2, 4])
+    swipe_visible_cards(page, 3, 1, [0, 2, 3, 4], [0, 1, 3, 4],
+                        capture=evidence / "mixed-holds.png")
+    assert_saved_hold(page, 27, checked=False, grades=0)
+    page.reload()
+    assert_held_cards(card_buttons(page), [0, 1, 3, 4])
+
+
+def mouse_and_keyboard_holds(page: Page, evidence: Path) -> None:
+    restore_deal(page, ["5c", "Jh", "Qh", "Ks", "Ah"], 21)
+    cards = card_buttons(page)
+    start = contact_on(cards.nth(3), 0)
+    end = contact_on(cards.nth(1), 0)
+    page.mouse.move(start["x"], start["y"])
+    page.mouse.down()
+    page.mouse.move(end["x"], end["y"])
+    page.mouse.move(start["x"], start["y"])
+    page.mouse.up()
+    assert_held_cards(cards, [0, 1, 3, 4], "After a mouse swipe")
+    cards.nth(1).press("Space")
+    assert_held_cards(cards, [0, 3, 4], "After keyboard release")
+    assert_saved_hold(page, 25, checked=False, grades=0)
+    cards.nth(1).click()
+    assert_held_cards(cards, [0, 1, 3, 4], "After a mouse click")
+    assert_saved_hold(page, 27, checked=False, grades=0)
+    page.reload()
+    assert_held_cards(cards, [0, 1, 3, 4], "After restoring the saved hand")
+    page.screenshot(path=evidence / "mouse-and-keyboard-holds.png")
 
 
 def pinch_policy(page: Page, _evidence: Path) -> None:
@@ -1366,6 +1467,12 @@ def collect_details(browser: Browser, url: str, dest: Path, checks: list[dict[st
                 lambda: trainer_hint(page, evidence, denom))
         page.close()
     detail_cases = plan.DETAIL_CASES + (plan.LANDSCAPE_DETAILS if landscape else [])
+    collect_detail_cases(browser, url, dest, checks, detail_cases)
+
+
+def collect_detail_cases(browser: Browser, url: str, dest: Path, checks: list[dict[str, str]],
+                         detail_cases: list[tuple[int, int, str, str]]) -> None:
+    engine = browser.browser_type.name
     for width, height, label, handler in detail_cases:
         journey = globals()[handler]
         evidence = dest / f"{engine}-{width}x{height}-{label.lower().replace(' ', '-')}"
@@ -1379,8 +1486,13 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("target", help="Live URL or path to an exact HTML artifact")
     parser.add_argument("--evidence", required=True, type=Path)
-    parser.add_argument("--portrait-only", action="store_true")
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--portrait-only", dest="profile", action="store_const", const="portrait-only")
+    profiles.add_argument("--hold-gesture-baseline", dest="profile", action="store_const", const="hold-gesture-baseline",
+                          help="Run the two Hold regressions against the previous release.")
+    parser.set_defaults(profile="full")
     args = parser.parse_args()
+    portrait_only = args.profile == "portrait-only"
     expect.set_options(timeout=1800)
     dest = args.evidence.resolve()
     dest.mkdir(parents=True, exist_ok=True)
@@ -1397,11 +1509,15 @@ def main() -> int:
             for engine_name in plan.ENGINES:
                 engine = getattr(playwright, engine_name)
                 browser = engine.launch()
-                shapes = plan.PORTRAIT if args.portrait_only else plan.PORTRAIT + plan.LANDSCAPE + plan.DESKTOP
+                if args.profile == "hold-gesture-baseline":
+                    collect_detail_cases(browser, url, dest, checks, plan.GESTURE_REGRESSION_CASES)
+                    browser.close()
+                    continue
+                shapes = plan.PORTRAIT if portrait_only else plan.PORTRAIT + plan.LANDSCAPE + plan.DESKTOP
                 for width, height in shapes:
                     collect_trainer(browser, url, dest / f"{engine.name}-{width}x{height}", width, height, checks)
                 collect_quizzes(browser, url, dest, checks)
-                collect_details(browser, url, dest, checks, landscape=not args.portrait_only)
+                collect_details(browser, url, dest, checks, landscape=not portrait_only)
                 browser.close()
     finally:
         HTML_LOADS.reset(token)
@@ -1412,7 +1528,7 @@ def main() -> int:
     results.write_bytes(results_bytes)
     provenance = {
         "schemaVersion": 2,
-        "profile": "portrait-only" if args.portrait_only else "full",
+        "profile": args.profile,
         "htmlSha256": loads[0],
         "resultsSha256": sha256(results_bytes).hexdigest(),
         "runnerSha256": runner_sha,
@@ -1423,7 +1539,12 @@ def main() -> int:
     results.with_suffix(".provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     failures = sum(check["result"] == "FAIL" for check in checks)
     print(f"{len(checks) - failures} passed, {failures} failed")
-    if not failures and not args.portrait_only and {check["name"] for check in checks} != plan.plan_names():
+    if args.profile == "hold-gesture-baseline":
+        expected = {plan.name(engine, width, height, label) for engine in plan.ENGINES
+                    for width, height, label, _ in plan.GESTURE_REGRESSION_CASES}
+        if len(checks) != len(expected) or {check["name"] for check in checks} != expected:
+            raise RuntimeError("The baseline suite did not run all Hold regression cases")
+    elif not failures and not portrait_only and {check["name"] for check in checks} != plan.plan_names():
         raise RuntimeError("The browser suite did not run every planned case")
     return int(failures > 0)
 

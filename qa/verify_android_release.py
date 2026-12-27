@@ -8,11 +8,16 @@ import re
 from zipfile import ZipFile
 
 import visible_plan as plan
+from verify_hold_gestures import (
+    HOLD_GESTURE_REPORTS, expected_browser_failures, requires_hold_gesture_results,
+    verify_browser_hold_baseline, verify_native_hold_strokes,
+)
 
 PINCH_NEGATIVE_CONTROL_SHA256 = "4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4"
 PREVIOUS_ANDROID_RELEASES = {
     "1.8.14": ("1.8.13", "684e58a6f0c8b851f7bd0de30ed3bae1724e97706e42ea08fdf42ce9eb39a9d9"),
     "1.8.15": ("1.8.14", "f10249ef44aff30c5b2f116d96c7b87b9ab60f5084071d749a64fe9a18ded85d"),
+    "1.8.16": ("1.8.15", "d1ea0ef243eca403fbe919c3168d58c8124ee7467912fec4cb0e916095867c61"),
 }
 NATIVE_GESTURE_REPORT = "native-gesture-result.json"
 NATIVE_GESTURE_RUNNER = "audit_native_press_drag.py"
@@ -63,10 +68,17 @@ def verify_native_gesture_results(report: Path, candidate_sha: str, prior_sha: s
     cases = NATIVE_GESTURE_CASES
     if version == "1.8.15":
         cases += ("unchangedRowGeometry", "baselineLeftEdgeNavigatesBack")
+    if version == "1.8.16":
+        cases += ("unchangedRowGeometry", "baselineEdgeAlreadyProtected")
     failures = [name for name in cases if results.get(name) is not True]
     require(not failures, f"The Android touchscreen evidence must pass every case. Unverified: {', '.join(failures)}.")
-    if version == "1.8.15":
+    if version in ("1.8.15", "1.8.16"):
         verify_touch_release_geometry(results)
+    if version == "1.8.16":
+        baseline = results.get("cases", {}).get("baselineLeftEdge", {})
+        require(results.get("baselineLeftEdgeNavigatesBack") is False and
+                baseline.get("foregroundAfter") == "com.vphold.trainer.ev" and baseline.get("heldMask") == 31,
+                "The signed 1.8.15 control must demonstrate the existing Android edge protection.")
 
 
 def verify_touch_release_geometry(results: dict) -> None:
@@ -76,9 +88,13 @@ def verify_touch_release_geometry(results: dict) -> None:
                 0 <= box[0] < box[2] and 0 <= box[1] < box[3] for box in bounds) and
             all(a[2] < b[0] for a, b in zip(bounds, bounds[1:])),
             "The Android touchscreen proof must measure the same five separate card bounds in both builds.")
+    draw = results.get("baselineDrawBounds")
+    require(isinstance(draw, list) and len(draw) == 4 and draw == results.get("candidateDrawBounds") and
+            all(type(value) is int for value in draw) and 0 <= draw[0] < draw[2] and 0 <= draw[1] < draw[3],
+            "The Android touchscreen proof must also measure unchanged Draw bounds.")
 
 
-def verify_browser_results(html: bytes, report: Path) -> None:
+def verify_browser_results(html: bytes, report: Path, *, hold_gestures: bool = False) -> None:
     sidecar = report.with_suffix(".provenance.json")
     require(sidecar.is_file(), f"Missing browser report provenance {sidecar}. Rerun the full visible-journey suite.")
     provenance = json.loads(sidecar.read_text())
@@ -102,6 +118,9 @@ def verify_browser_results(html: bytes, report: Path) -> None:
     names = {check["name"] for check in checks}
     require(len(names) == len(checks) and names == plan.plan_names(),
             "The browser report must include every planned Chromium and WebKit case exactly once.")
+    if hold_gestures:
+        require(expected_browser_failures().keys() <= names,
+                "The browser report must also include both Hold regression journeys in each engine.")
 
 
 def verify_accessibility_results(html: bytes, path: Path) -> None:
@@ -134,6 +153,35 @@ def verify_accessibility_results(html: bytes, path: Path) -> None:
             "The accessibility policy must account for the retained default findings and clean zoom opt-in checks.")
 
 
+def verify_gesture_results(args, version: str, apk_sha: str, prior_sha: str) -> None:
+    if requires_native_gesture_results(version):
+        require(args.native_gesture_results is not None,
+                "Supply --native-gesture-results for the mandatory Android touchscreen evidence.")
+        verify_native_gesture_results(args.native_gesture_results, apk_sha, prior_sha, version)
+    if requires_hold_gesture_results(version):
+        require(all(getattr(args, flag[2:].replace("-", "_")) is not None for flag in HOLD_GESTURE_REPORTS),
+                "Supply the browser Hold baseline and both Android API 34 and 36 Hold comparisons.")
+        verify_browser_hold_baseline(args.browser_hold_gesture_baseline)
+        verify_native_hold_strokes(args.native_stroke_baseline, args.native_stroke_results, apk_sha, sdk=34)
+        verify_native_hold_strokes(args.native_api36_stroke_baseline, args.native_api36_stroke_results, apk_sha, sdk=36)
+
+
+def verify_native_pinch(path: Path, apk_sha: str, version: str) -> None:
+    report = json.loads(path.read_text())
+    require(apk_sha == report.get("apkAfterSha256") and report.get("noZoomOnNativePinch") is True,
+            "The exact signed APK must pass the Android pinch and spread checks.")
+    if version == "1.8.15":
+        require(report.get("noUnintendedHoldOrGrade") is True,
+                "The 1.8.15 Android pinch proof must preserve the historical Hold and grade behavior.")
+    if requires_hold_gesture_results(version):
+        resting = report.get("resting")
+        require(isinstance(resting, dict) and set(resting) == {"modeTabs", "verdictBox", "cardsGrid", "checkBtn"}
+                and all(report.get(gesture) == resting for gesture in ("spread", "inward", "cardSpread", "cardInward"))
+                and report.get("noBlankPinchHoldOrGrade") is True and report.get("noGradeOnCardGestures") is True
+                and report.get("cardSpreadHeldMask") == report.get("cardInwardHeldMask") == 27,
+                "Android pinch must preserve the playfield. Only card-start strokes may change their crossed Holds.")
+
+
 def main() -> None:
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("apk", type=Path)
@@ -150,6 +198,8 @@ def main() -> None:
     parser.add_argument("--native-quiz-start-results", type=Path, required=True)
     parser.add_argument("--native-a11y-preferences-results", type=Path, required=True)
     parser.add_argument("--accessibility-results", type=Path, required=True)
+    for flag in HOLD_GESTURE_REPORTS:
+        parser.add_argument(flag, type=Path)
     args = parser.parse_args()
 
     html = args.tested_html.read_bytes()
@@ -158,7 +208,7 @@ def main() -> None:
         require(apk.read("assets/index.html") == html,
                 "The APK does not contain the HTML tested in the browser suite.")
 
-    verify_browser_results(html, args.browser_results)
+    verify_browser_results(html, args.browser_results, hold_gestures=requires_hold_gesture_results(version))
     verify_accessibility_results(html, args.accessibility_results)
 
     native = json.loads(args.native_results.read_text())
@@ -166,10 +216,7 @@ def main() -> None:
     require(apk_sha == native.get("apkAfterSha256"),
             "The native results must come from the exact signed APK being published.")
     has_card_gestures = requires_native_gesture_results(version)
-    if has_card_gestures:
-        require(args.native_gesture_results is not None,
-                "Supply --native-gesture-results for the mandatory Android touchscreen evidence.")
-        verify_native_gesture_results(args.native_gesture_results, apk_sha, prior_sha, version)
+    verify_gesture_results(args, version, apk_sha, prior_sha)
     overlap = json.loads(args.native_overlap_results.read_text())
     require(apk_sha == overlap.get("apkAfterSha256") and overlap.get("holdCommittedBeforeGrade") is True and
             overlap.get("gradedOnFirstTap") is True and overlap.get("heldMask") == 1 and
@@ -220,9 +267,11 @@ def main() -> None:
             all(web_pinch.get(key) is True for key in ("pinchAndSpreadFixed", "scrollWorks", "twoFingerHoldWorks",
                                                        "reloadRestoresScale")),
             "The exact browser HTML must pass pinch, spread, scroll, simultaneous holds, and zoomed-tab reload.")
-    native_pinch = json.loads(args.native_pinch_results.read_text())
-    require(apk_sha == native_pinch.get("apkAfterSha256") and native_pinch.get("noZoomOnNativePinch") is True,
-            "The exact signed APK must pass the Android pinch and spread checks.")
+    if requires_hold_gesture_results(version):
+        require(web_pinch.get("blankPinchPreservesHolds") is True and
+                web_pinch.get("twoFingerSwipeHoldsAndReleases") is True,
+                "Browser pinch evidence must cover blank-area pinch and deliberate two-finger card editing.")
+    verify_native_pinch(args.native_pinch_results, apk_sha, version)
     native_review = json.loads(args.native_review_results.read_text())
     require(apk_sha == native_review.get("apkAfterSha256") and all(native_review.get(key) is True for key in (
         "whyOpenedOnFirstTap", "sameLayoutThroughGradeAndBack", "quizStateUnaffectedByReview",

@@ -17,6 +17,11 @@ NORMAL_QUIZ_SIZE = (320, 488)
 HINT_CASES = [(320, 488, denom) for denom in (1, 25, 100, 10000)]
 LANDSCAPE_HINT_CASES = [(568, 320, 1)]
 
+GESTURE_REGRESSION_CASES = [
+    (390, 844, "Two-finger drag retains holds and selects crossed cards", "two_finger_card_swipe"),
+    (320, 488, "A second swipe releases cards held by the first swipe", "reversible_card_swipe"),
+]
+
 DETAIL_CASES = [
     (320, 488, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
     (390, 844, "Wider portrait cards leave separate tap targets", "wider_portrait_cards"),
@@ -55,7 +60,9 @@ DETAIL_CASES = [
     (320, 488, "Hold registers on contact before Draw or release", "hold_on_contact"),
     (390, 844, "Both simultaneous card contacts hold before release", "simultaneous_card_contacts"),
     (320, 488, "One sparse swipe holds all five cards", "sparse_card_swipe"),
-    (390, 844, "Reverse swipe preserves already held cards", "reverse_card_swipe"),
+    *GESTURE_REGRESSION_CASES,
+    (390, 844, "A mixed swipe toggles each crossed card once", "mixed_card_swipe"),
+    (1280, 900, "Mouse swipes and keyboard can reverse individual holds", "mouse_and_keyboard_holds"),
     (390, 844, "Pinch policy on playfield and scroll panels", "pinch_policy"),
     (320, 488, "Inline EV and explanation above cards", "inline_review_above_hand"),
     (390, 844, "Inline EV and explanation above cards", "inline_review_above_hand"),
@@ -68,6 +75,7 @@ DETAIL_CASES = [
 ]
 LANDSCAPE_DETAILS = [
     (480, 320, "Both simultaneous card contacts hold before release", "simultaneous_card_contacts"),
+    (480, 320, "Two-finger drag retains holds and selects crossed cards", "two_finger_card_swipe"),
     (480, 280, "Text spacing preserves verdict and review content", "text_spacing_review"),
     (653, 280, "Landscape inline Why and EV visible", "landscape_inline_review"),
     (459, 280, "Compact landscape first-fold Draw, Why and wager", "compact_landscape_review"),
