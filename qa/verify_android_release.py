@@ -18,7 +18,8 @@ from verify_rapid_deal import (
     verify_browser_rapid_deal_baseline, verify_historical_tap_report, verify_native_rapid_deal,
 )
 from verify_practice_feedback import (
-    PRACTICE_FEEDBACK_BASELINE_APK, PRACTICE_FEEDBACK_REPORTS, requires_practice_feedback_results,
+    HOLD_VOLUME_NATIVE_PREDECESSOR, PRACTICE_FEEDBACK_BASELINE_APK, PRACTICE_FEEDBACK_REPORTS,
+    requires_practice_feedback_results,
     expected_browser_failures as expected_practice_feedback_browser_failures,
     verify_browser_practice_feedback_baseline, verify_native_practice_feedback,
 )
@@ -35,6 +36,7 @@ PREVIOUS_ANDROID_RELEASES = {
     "1.8.19": ("1.8.18", PRACTICE_FEEDBACK_BASELINE_APK),
     "1.8.20": (QUIZ_RECAP_BASELINE_VERSION, QUIZ_RECAP_BASELINE_APK),
     "1.8.21": (PAIRED_REVIEW_PREDECESSOR_VERSION, PAIRED_REVIEW_PREDECESSOR_APK),
+    "1.8.22": HOLD_VOLUME_NATIVE_PREDECESSOR,
 }
 NATIVE_GESTURE_REPORT = "native-gesture-result.json"
 NATIVE_GESTURE_RUNNER = "audit_native_press_drag.py"

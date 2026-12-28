@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from hashlib import sha256
 import json
+from math import log10
 from pathlib import Path
 import re
 from typing import Any
@@ -16,6 +17,13 @@ from verify_rapid_deal import native_tap_interval
 QA = Path(__file__).resolve().parent
 PRACTICE_FEEDBACK_BASELINE_HTML = "56eeacc325fc205c29a1dfd5f92bf484eacf90e584eba6cf2eb0d4fda622bab4"
 PRACTICE_FEEDBACK_BASELINE_APK = "4c7cfdbbcc474fe73b28255144edd90352773a719a2be731c37e584552b2795b"
+HOLD_VOLUME_PREDECESSOR_VERSION = "1.8.21"
+HOLD_VOLUME_PREDECESSOR_COMMIT = "f586ab2030a0619ae9fdc2429ab8c745bd3866e1"
+HOLD_VOLUME_PREDECESSOR_HTML = "6e783eada7814d75ffceee5917483bd77166ea3494b890768c2abdb4f72a6ec2"
+HOLD_VOLUME_PREDECESSOR_APK = "b61e400fc6b98cd30b311721f83380490463dbe1ccb87b7176a47181b60afd3f"
+HOLD_VOLUME_NATIVE_PREDECESSOR = (HOLD_VOLUME_PREDECESSOR_VERSION, HOLD_VOLUME_PREDECESSOR_APK)
+HOLD_VOLUME_SUPPLEMENTAL_SUITE = "test_hold_gesture.cjs"
+HOLD_VOLUME_MEASUREMENTS = "hold-volume-measurements.json"
 BROWSER_PRACTICE_FEEDBACK_BASELINE = "browser-practice-feedback-baseline.json"
 NATIVE_PRACTICE_FEEDBACK_RUNNER = "audit_native_practice_cycle.py"
 NATIVE_PRACTICE_FEEDBACK_BASELINE = "baseline-native-practice-cycle-result.json"
@@ -63,9 +71,76 @@ def requires_practice_feedback_results(version: str) -> bool:
     return tuple(map(int, version.split("."))) >= (1, 8, 19)
 
 
+def requires_hold_volume_results(version: str) -> bool:
+    return tuple(map(int, version.split("."))) >= (1, 8, 22)
+
+
 def require(condition: bool, message: str) -> None:
     if not condition:
         raise ValueError(message)
+
+
+def verify_hold_volume_change(prior: bytes, candidate: bytes) -> None:
+    prior_version = b'<meta name="vp-trainer-version" content="1.8.21"'
+    candidate_version = b'<meta name="vp-trainer-version" content="1.8.22"'
+    prior_hold = b'playTone(850, delay, 0.028, "triangle", 0.07, 1260, 0.018)'
+    candidate_hold = b'playTone(850, delay, 0.028, "triangle", 0.11, 1260, 0.018)'
+    require(sha256(prior).hexdigest() == HOLD_VOLUME_PREDECESSOR_HTML and
+            prior.count(prior_version) == prior.count(prior_hold) == 1 and
+            prior.replace(prior_version, candidate_version, 1).replace(prior_hold, candidate_hold, 1) == candidate,
+            "The 1.8.22 trainer HTML must change only the Hold gain and version from the published 1.8.21.")
+
+
+def verify_hold_volume_measurements(data: bytes, html_sha: str) -> None:
+    report = json.loads(data)
+    require(isinstance(report, dict) and report.get("beforeHtmlSha256") == HOLD_VOLUME_PREDECESSOR_HTML and
+            report.get("candidateHtmlSha256") == html_sha and report.get("onlyHoldGainAndVersionChanged") is True and
+            report.get("preDestinationWebAudioSignal") is True,
+            "The Hold volume measurement must identify the exact predecessor and released HTML.")
+    regression = report.get("regression", {})
+    test_source = QA.parent / "tests" / HOLD_VOLUME_SUPPLEMENTAL_SUITE
+    require(report.get("candidateTransport") == "localExactArtifact" and is_digest(report.get("waveformRunnerSha256")) and
+            regression.get("expectedRed") is True and regression.get("candidatePass") is True and
+            regression.get("expectedFailure") == "Hold needs a stronger cue with room below full-scale output" and
+            regression.get("testSourceSha256") == sha256(test_source.read_bytes()).hexdigest() and
+            is_digest(regression.get("expectedRedOutputSha256")) and is_digest(regression.get("candidateOutputSha256")),
+            "The Hold volume measurement must document the expected predecessor failure and current regression result.")
+    checks = report.get("checks", {})
+    require(isinstance(checks, dict) and checks.keys() == {"chromium", "webkit"},
+            "Measure the Hold level in Chromium and WebKit.")
+    for engine, record in checks.items():
+        require(isinstance(record, dict) and isinstance(record.get("browserVersion"), str) and bool(record["browserVersion"]),
+                f"The Hold volume measurement must record the {engine} browser version.")
+        verify_hold_volume_runtime(record, engine)
+
+
+def verify_hold_volume_runtime(record: dict[str, Any], engine: str) -> None:
+    taps = []
+    for phase, gain in (("prior", 0.385), ("candidate", 0.605)):
+        state = record.get(phase, {})
+        capture = state.get("taps", {})
+        require(capture.get("trustedTouch") is True and capture.get("mutedHoldAndReleaseSilent") is True,
+                f"The {engine} volume test must use trusted taps and exercise Sound Off.")
+        hold, release = capture.get("hold", {}), capture.get("release", {})
+        require(abs(hold.get("gain", 0) - gain) < 1e-6 and abs(release.get("gain", 0) - 0.253) < 1e-6 and
+                all(tone.get("done") is True and tone.get("finalState") == "running" and 0 < tone.get("peak", 0) < 1
+                    for tone in (hold, release)),
+                f"The {engine} hold must use its specified gain while retaining the Release level.")
+        swipe = state.get("swipe", {})
+        expected_input = "touch" if engine == "chromium" else "mouse"
+        require(swipe.get("trusted") is True and swipe.get("input") == expected_input and
+                swipe.get("heldCards") == swipe.get("audibleCues") == 5 and 0 < swipe.get("movementMilliseconds", 0) < 100 and
+                0 < swipe.get("mixPeak", 0) < 1 and swipe.get("headroomDb", 0) >= 5 and
+                abs(swipe["headroomDb"] + 20 * log10(swipe["mixPeak"])) < 0.05,
+                f"The {engine} five-card swipe must hold five cards, sound five cues, and retain at least 5 dB headroom.")
+        taps.append((hold["peak"], release["peak"]))
+    old, new = taps
+    gain_db = 20 * log10(new[0] / old[0])
+    release_ratio = new[1] / old[1]
+    require(3.7 <= gain_db <= 4.1 and 0.97 <= release_ratio <= 1.03 and
+            abs(record.get("measuredHoldIncreaseDb", 0) - gain_db) < 0.05 and
+            abs(record.get("measuredReleasePeakRatio", 0) - release_ratio) < 0.01,
+            f"The {engine} measured Hold signal must rise about 3.9 dB while the Release signal stays at its prior level.")
 
 
 def read_report(path: Path) -> dict[str, Any]:

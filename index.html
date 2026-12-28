@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.21" />
+  <meta name="vp-trainer-version" content="1.8.22" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -5009,7 +5009,7 @@
         else if (kind === "deal") { playTone(1500, 0, 0.045, "square", 0.05); playTone(1100, 0.06, 0.045, "square", 0.05); }
         else if (kind === "nav") { playTone(700, 0, 0.06, "sine", 0.10); }
         else if (kind === "finish") { playTone(659.25, 0, 0.14, "sine", 0.15); playTone(880, 0.12, 0.14, "sine", 0.15); playTone(1318.5, 0.24, 0.26, "sine", 0.15); }
-        else if (kind === "hold") return playTone(850, delay, 0.028, "triangle", 0.07, 1260, 0.018);
+        else if (kind === "hold") return playTone(850, delay, 0.028, "triangle", 0.11, 1260, 0.018);
         else if (kind === "releaseHold") return playTone(540, delay, 0.024, "sine", 0.046, 320, 0.017);
         else { return playTone(1300, delay, 0.04, "square", 0.045); } // generic click
       } catch (_) {}

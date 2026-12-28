@@ -1,10 +1,10 @@
-# VP Hold Trainer 1.8.21
+# VP Hold Trainer 1.8.22
 
-[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.21)
+[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.22)
 
 On Android, keep the existing app installed, open the downloaded APK, and choose **Update** to keep your practice. To continue web practice, use the same browser and site address.
 
-The portrait cabinet gives the card faces and Hold targets more room. Touch a card to change its Hold immediately, or press two cards together. Swipe across the row to change each card as you reach it. Drag back onto a card to change it again. Each finger changes the cards it touches independently. Tap Draw to grade the hand. Once the result appears, tap Deal whenever you are ready for the next hand. On taller phones, the large cards and Draw sit a little higher. Hold and Release have distinct sounds. Use **Last Hand** after Deal to review the previous cards, EV, and reason. The trainer checks all 32 holds and shows your EV, the best EV, and the short reason above the cards. **Why?** opens the full explanation. EV accuracy weights each decision by the value lost, and the streak counts consecutive optimal decisions.
+The portrait cabinet gives the card faces and Hold targets more room. Touch a card to change its Hold immediately, or press two cards together. Swipe across the row to change each card as you reach it. Drag back onto a card to change it again. Each finger changes the cards it touches independently. Tap Draw to grade the hand. Once the result appears, tap Deal whenever you are ready for the next hand. On taller phones, the large cards and Draw sit a little higher. Hold and Release have distinct sounds. The Hold cue is louder so card selections are easier to hear. Use **Last Hand** after Deal to review the previous cards, EV, and reason. The trainer checks all 32 holds and shows your EV, the best EV, and the short reason above the cards. **Why?** opens the full explanation. EV accuracy weights each decision by the value lost, and the streak counts consecutive optimal decisions.
 
 Tap any available Quiz title to start a fresh round immediately. Tap **Resume** to continue a saved round. Finished quizzes show exact holds and EV accuracy. Review individual hands or pairs, with the biggest EV losses first. **Review last quiz** reopens the latest recap. Royal STP drills use the six-coin Royal Caribbean Jacks or Better schedule. In Single-Discard Flips, tap **Review both hands** after grading Hand B to see both original deals, your holds, and the best holds. The review marks the extra cards you held and the cards you missed. The trainer also handles overlapping Hold and Draw taps, keeps the current Trainer and Replay hands when you switch views, and shows separate alternatives when holds tie for Best EV.
 
@@ -12,6 +12,6 @@ Use Settings to control single-key shortcuts. On the web, Settings also offers o
 
 Custom paytables with payouts only at max coins open at the playable wager. Hands with many tied holds keep the EV and short explanation readable.
 
-![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.21.png)
+![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.22.png)
 
 [Release checks](qa/RELEASE.md)

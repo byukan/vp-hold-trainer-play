@@ -7,7 +7,10 @@ import json
 from pathlib import Path
 from typing import Any
 
-from verify_practice_feedback import is_box, is_digest, require, verify_screen
+from verify_practice_feedback import (
+    HOLD_VOLUME_PREDECESSOR_APK, HOLD_VOLUME_PREDECESSOR_HTML, HOLD_VOLUME_PREDECESSOR_VERSION,
+    is_box, is_digest, require, requires_hold_volume_results, verify_screen,
+)
 from verify_quiz_recap import (
     NATIVE_AVDS, QUIZ_RECAP_BROWSER_RUNNER, QUIZ_RECAP_SUPPLEMENTAL_SUITE,
     digest, is_ev, read_json, valid_hand, verify_tap,
@@ -26,7 +29,6 @@ PAIRED_REVIEW_BASELINE_BROWSER_DIR = "paired-browser-baseline"
 PAIRED_REVIEW_CANDIDATE_BROWSER_DIR = "paired-browser-candidate"
 PAIRED_REVIEW_BASELINE_FAILURE = "Pair comparison has no original dealt card faces."
 NATIVE_SCREENSHOTS = (
-    "baseline-table-only.png",
     "candidate-after-upgrade-both-hands.png",
     "candidate-locked-a-offline.png",
     "candidate-compact-grade.png",
@@ -52,11 +54,12 @@ def requires_paired_review_results(version: str) -> bool:
     return tuple(map(int, version.split("."))) >= (1, 8, 21)
 
 
-def verify_native_identity(report: dict[str, Any], sdk: int, html_sha: str, apk_sha: str) -> None:
+def verify_native_identity(report: dict[str, Any], sdk: int, html_sha: str, apk_sha: str,
+                           previous_apk_sha: str) -> None:
     require(report.get("schemaVersion") == 1 and report.get("androidApi") == sdk and
             report.get("avd") == NATIVE_AVDS[sdk] and isinstance(report.get("webView"), str) and
             bool(report["webView"].strip()) and report.get("networkOffline") is True and report.get("compactCssWidth") == 320 and
-            report.get("predecessorApkSha256") == PAIRED_REVIEW_PREDECESSOR_APK and
+            report.get("predecessorApkSha256") == previous_apk_sha and
             report.get("installedApkSha256") == apk_sha and report.get("packagedHtmlSha256") == html_sha and
             report.get("runnerSha256") == digest((QA / PAIRED_REVIEW_NATIVE_RUNNER).read_bytes()) and
             report.get("touchInputSourceSha256") == digest((QA / "android/NativeTapSequence.java").read_bytes()) and
@@ -65,18 +68,21 @@ def verify_native_identity(report: dict[str, Any], sdk: int, html_sha: str, apk_
             f"Paired-review evidence must identify Android API {sdk}, both APKs, exact HTML, and trusted touch and EV sources.")
 
 
-def verify_upgrade(baseline: Any, upgrade: Any, sdk: int) -> None:
-    require(isinstance(baseline, dict) and baseline.get("originalHandGroups") == 0 and
-            baseline.get("apkSha256") == PAIRED_REVIEW_PREDECESSOR_APK and
-            baseline.get("htmlSha256") == PAIRED_REVIEW_PREDECESSOR_HTML,
-            f"The Android API {sdk} 1.8.20 comparison must show no original card groups.")
-    verify_tap(baseline.get("oldReviewTap"), "open the published 1.8.20 Pair comparison")
+def verify_upgrade(baseline: Any, upgrade: Any, sdk: int, *, current_prior: bool) -> None:
+    previous_version, previous_apk, previous_html, card_groups = (
+        (HOLD_VOLUME_PREDECESSOR_VERSION, HOLD_VOLUME_PREDECESSOR_APK, HOLD_VOLUME_PREDECESSOR_HTML, 2) if current_prior else
+        (PAIRED_REVIEW_PREDECESSOR_VERSION, PAIRED_REVIEW_PREDECESSOR_APK, PAIRED_REVIEW_PREDECESSOR_HTML, 0)
+    )
+    require(isinstance(baseline, dict) and baseline.get("originalHandGroups") == card_groups and
+            baseline.get("apkSha256") == previous_apk and baseline.get("htmlSha256") == previous_html,
+            f"The Android API {sdk} published {previous_version} paired comparison must show {card_groups} original card groups.")
+    verify_tap(baseline.get("oldReviewTap"), f"open the published {previous_version} Pair comparison")
     require(isinstance(upgrade, dict) and is_digest(upgrade.get("beforeInstallSaveSha256")) and
             all(upgrade.get(name) == upgrade["beforeInstallSaveSha256"] for name in (
                 "afterInstallSaveSha256", "afterColdLaunchSaveSha256", "afterReviewBackSaveSha256",
             )) and type(upgrade.get("priorGradedHands")) is int and upgrade["priorGradedHands"] > 0 and
             type(upgrade.get("priorMistakes")) is int and upgrade["priorMistakes"] > 0,
-            f"The Android API {sdk} paired review must preserve 1.8.20 practice bytes through install, launch, and review.")
+            f"The Android API {sdk} paired review must preserve {previous_version} practice bytes through install, launch, and review.")
 
 
 def card_labels(cards: list[int]) -> list[str]:
@@ -167,14 +173,20 @@ def verify_enlarged(enlarged: Any, sdk: int, hands: list[dict[str, Any]]) -> Non
     verify_native_review(enlarged.get("review"), f"Android API {sdk} enlarged", hands, enlarged=True)
 
 
-def collect_native_pair(read: Callable[[str], bytes], sdk: int, html_sha: str, apk_sha: str) -> dict[str, bytes]:
+def collect_native_pair(read: Callable[[str], bytes], sdk: int, html_sha: str, apk_sha: str, *,
+                        version: str = "1.8.21") -> dict[str, bytes]:
     root = f"pair-native/api{sdk}"
     path = f"{root}/pair-review-native-result.json"
     evidence = {path: read(path)}
     report = read_json(evidence[path])
-    verify_native_identity(report, sdk, html_sha, apk_sha)
-    verify_upgrade(report.get("baseline"), report.get("upgrade"), sdk)
+    current_prior = requires_hold_volume_results(version)
+    previous_apk = HOLD_VOLUME_PREDECESSOR_APK if current_prior else PAIRED_REVIEW_PREDECESSOR_APK
+    verify_native_identity(report, sdk, html_sha, apk_sha, previous_apk)
+    verify_upgrade(report.get("baseline"), report.get("upgrade"), sdk, current_prior=current_prior)
     hands = verify_native_pair_hands(report.get("fresh"), sdk)
+    if current_prior:
+        verify_native_review(report["baseline"].get("review"), f"Android API {sdk} previous saved pair", hands)
+        verify_native_opener(report["baseline"].get("oldReviewTap"), f"Android API {sdk} previous saved pair")
     for review, state in ((report["upgrade"].get("review"), "saved pair"), (report["fresh"].get("compactReview"), "compact")):
         verify_native_review(review, f"Android API {sdk} {state}", hands)
         verify_native_opener(review.get("actualReviewTap"), f"Android API {sdk} {state}")
@@ -188,9 +200,11 @@ def collect_native_pair(read: Callable[[str], bytes], sdk: int, html_sha: str, a
             report["finishedQuizArchive"].get("seededFinalPairIndex") == 10,
             f"The Android API {sdk} archived paired proof must grade its final pair before reopening.")
     screens = report.get("screenshots", {})
-    require(isinstance(screens, dict) and all(is_digest(screens.get(name)) for name in NATIVE_SCREENSHOTS),
+    baseline_screen = "baseline-previous-both-hands.png" if current_prior else "baseline-table-only.png"
+    screenshots = (baseline_screen, *NATIVE_SCREENSHOTS)
+    require(isinstance(screens, dict) and all(is_digest(screens.get(name)) for name in screenshots),
             f"The Android API {sdk} paired-review proof must retain the expected rendered checkpoints.")
-    for name in NATIVE_SCREENSHOTS:
+    for name in screenshots:
         path = f"{root}/{name}"
         evidence[path] = read(path)
         verify_screen(evidence[path], screens[name], path)
@@ -281,9 +295,10 @@ def collect_browser_pair(read: Callable[[str], bytes], root: str, profile: str, 
     return evidence
 
 
-def paired_review_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str) -> dict[str, bytes]:
+def paired_review_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str, *,
+                           version: str = "1.8.21") -> dict[str, bytes]:
     evidence = collect_browser_pair(read, PAIRED_REVIEW_BASELINE_BROWSER_DIR, "baseline", PAIRED_REVIEW_PREDECESSOR_HTML)
     evidence.update(collect_browser_pair(read, PAIRED_REVIEW_CANDIDATE_BROWSER_DIR, "candidate", html_sha))
     for sdk in (34, 36):
-        evidence.update(collect_native_pair(read, sdk, html_sha, apk_sha))
+        evidence.update(collect_native_pair(read, sdk, html_sha, apk_sha, version=version))
     return evidence
