@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.20" />
+  <meta name="vp-trainer-version" content="1.8.21" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -1688,7 +1688,12 @@
       gap: 8px;
       flex: none;
     }
-    .pair-verdict-actions .hint-summary { align-self: center; }
+    .pair-verdict-actions .pair-review-open { flex: 1; }
+    .pair-verdict-actions > button { min-height: 44px; white-space: normal; }
+    .pair-verdict-actions [data-show-hold-evs] {
+      border-color: #767aa5;
+      background: var(--silver-button);
+    }
     .graded-verdict-actions { display: flex; gap: 5px; }
     .show-hold-evs, .why-hold {
       min-height: 32px;
@@ -1710,7 +1715,11 @@
     }
     @media (max-width: 600px) and (max-height: 570px) {
       .show-hold-evs, .why-hold { min-height: 28px; }
-      .pair-verdict-actions .show-hold-evs { min-height: 24px; }
+      .pair-verdict-actions > button { min-height: 38px; }
+    }
+    @media (max-width: 600px) and (max-height: 570px) and (orientation: portrait) {
+      body:not(.system-large-text) .pair-score-heading { display: none; }
+      .pair-verdict-actions > button { min-height: 44px; }
     }
     .verdict.checker .verdict-title > span,
     .verdict-detail:has(.hold-card-label) { white-space: normal; }
@@ -2306,6 +2315,33 @@
     .last-hand-why, .last-hand-pays { margin-top: 12px; }
     .last-hand-pays summary { min-height: 44px; padding-block: 10px; cursor: pointer; }
     body.system-large-text .last-hand-choices { grid-template-columns: 1fr; }
+    .paired-review-hands { display: grid; gap: 8px; }
+    .paired-review-hands .last-hand-result { margin: 0; padding: 7px 10px; }
+    .paired-review-hands .last-hand-result h3 { margin: 0 0 4px; }
+    .paired-review-hands .last-hand-cards { margin-block: 4px 6px; }
+    .paired-review-card { min-width: 0; display: grid; align-content: start; gap: 3px; }
+    .paired-review-card[data-hold-mark="held"] { --review-mark: #a9ecca; }
+    .paired-review-card[data-hold-mark="extra"] { --review-mark: #ffadb9; }
+    .paired-review-card[data-hold-mark="missed"] { --review-mark: var(--gold); }
+    .paired-review-card[data-hold-mark]:not([data-hold-mark=""]) img {
+      box-shadow: 0 0 0 1px var(--review-mark);
+    }
+    .paired-review-mark {
+      color: var(--review-mark);
+      font-size: .76em;
+      font-weight: 800;
+      line-height: 1.15;
+      text-align: center;
+    }
+    .paired-review-differences { display: none; }
+    body.system-large-text .paired-review-mark { display: none; }
+    body.system-large-text .paired-review-differences { display: grid; gap: 4px; margin-block: 6px 0; }
+    body.system-large-text .pair-review .review-heading {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    body.system-large-text .pair-review .review-heading button { max-width: 100%; }
     .pair-review h3 { margin: 12px 0 3px; font-size: 14px; }
     .pair-review p { margin: 6px 0; font-size: 12px; line-height: 1.4; }
     .pair-review table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
@@ -2556,6 +2592,10 @@
         padding-block: 3px;
         gap: 1px;
       }
+      body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .verdict:has(.pair-verdict-actions) {
+        padding-block: 1px;
+        gap: 0;
+      }
       body.hand-in-play:not(.system-large-text) #modePanel:has(.quiz-progress-bar.open) .verdict :is(
         .best-ev-ten, .inline-review .memory-hint, .review-extra, .graded-verdict-heading .verdict-title > span + span
       ) { display: none; }
@@ -2777,6 +2817,10 @@
     }
     body.system-large-text .graded-verdict-heading { display: flex; }
     body.system-large-text :is(.graded-verdict-heading, .graded-verdict-actions, .pair-verdict-actions) { flex-wrap: wrap; }
+    body.system-large-text .pair-verdict-actions {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
     body.system-large-text .verdict-title { flex-wrap: wrap; }
     body.system-large-text :is(.verdict-title, .verdict-detail, .verdict-title > span:first-child) {
       white-space: normal;
@@ -5395,13 +5439,14 @@
         `<div class="verdict-detail" data-your-payout="${payoutCredits}">${yourEvText(payoutCredits)}</div>` +
         bestEvDetail(bestEv) + `</div>`;
     }
-    const SHOW_HOLD_EVS_BUTTON =
-      `<button type="button" class="show-hold-evs" data-show-hold-evs aria-haspopup="dialog" aria-controls="evPanel">Show EVs</button>`;
+    function showHoldEvsButton(label = "Show EVs") {
+      return `<button type="button" class="show-hold-evs" data-show-hold-evs aria-haspopup="dialog" aria-controls="evPanel">${label}</button>`;
+    }
     const WHY_HOLD_BUTTON =
       `<button type="button" class="why-hold" data-review="holdExplanation" aria-haspopup="dialog" aria-controls="holdExplanation">Why?</button>`;
     function gradedVerdictHeading(title, { detail = "", hasHint = false, includeEvs = true } = {}) {
       const heading = `<div class="verdict-title"><span>${title}</span>${detail ? `<span>${detail}</span>` : ""}</div>`;
-      const actions = (hasHint ? WHY_HOLD_BUTTON : "") + (includeEvs ? SHOW_HOLD_EVS_BUTTON : "");
+      const actions = (hasHint ? WHY_HOLD_BUTTON : "") + (includeEvs ? showHoldEvsButton() : "");
       return actions ? `<div class="graded-verdict-heading">${heading}<div class="graded-verdict-actions">${actions}</div></div>` : heading;
     }
     function evText(ev, isLoss = false) {
@@ -7674,19 +7719,19 @@
       const explanation = pair.deal.reversed ? explain(discardB, discardA) : explain(discardA, discardB);
       const holdA = handLabel(maskToCards(a.hand, a.bestRow.mask));
       const holdB = handLabel(maskToCards(b.hand, b.bestRow.mask));
-      const yoursA = handLabel(maskToCards(a.hand, a.userRow.mask));
-      const yoursB = handLabel(maskToCards(b.hand, b.userRow.mask));
       const ev = row => evPayoutCredits(row.ev).toFixed(6);
       const cost = grade => evPayoutCredits(grade.cost).toFixed(6);
-      const result = grade => grade.correct ? "Correct" : grade.close ? "Close, incorrect" : "Incorrect";
+      const result = grade => grade.correct ? "Correct" : grade.close ? "Close miss" : "Incorrect";
       const score = Number(a.correct) + Number(b.correct);
       el.verdictBox.className = score === 2 ? "verdict correct" : score === 0 ? "verdict mistake" : "verdict checker";
-      el.verdictBox.innerHTML = `<div class="verdict-title"><span>Pair result</span><span>${score}/2 correct</span></div>` +
-        `<div class="verdict-detail">A ${result(a)} · B ${result(b)}</div>` +
-        `<div class="pair-verdict-actions"><button type="button" class="hint-summary" data-review="pairReview" aria-haspopup="dialog" aria-controls="pairReview">Review pair EVs</button>` +
-        SHOW_HOLD_EVS_BUTTON + `</div>` + inlineWhy(rule);
+      el.verdictBox.innerHTML = `<div class="verdict-title pair-score-heading"><span>Pair result</span><span>${score}/2 correct</span></div>` +
+        `<div class="verdict-detail">Hand A ${result(a)} · Hand B ${result(b)}</div>` +
+        `<div class="pair-verdict-actions"><button type="button" class="show-hold-evs pair-review-open" data-review="pairReview" aria-haspopup="dialog" aria-controls="pairReview">Review both hands</button>` +
+        showHoldEvsButton("Show Hand B EVs") + `</div>` + inlineWhy(rule);
       el.pairReview.innerHTML = `<div class="ev-heading review-heading"><h2 id="pairReviewTitle" tabindex="-1" autofocus>Pair comparison</h2>` +
         `<button type="button" class="btn-sm" data-return-review>Back to hand</button></div><div class="review-body">` +
+        archivedHandResultsMarkup([gradeReviewResult(a), gradeReviewResult(b)], null) +
+        `<h3>Why the holds differ</h3>` +
         `<p class="pair-hint">${explanation}</p>` +
         `<p class="pair-hint"><strong>Remember</strong> ${rule}</p>` +
         `<p>Expected payout in credits per six-coin hand</p>` +
@@ -7694,7 +7739,6 @@
         `<tr><th scope="row">${holdA}</th><td class="pair-win">${ev(a.bestRow)}<small>Best A</small></td><td>${ev(aOnB)}</td></tr>` +
         `<tr><th scope="row">${holdB}</th><td>${ev(bOnA)}</td><td class="pair-win">${ev(b.bestRow)}<small>Best B</small></td></tr>` +
         `<tr><th scope="row">Winning edge</th><td>+${edgeA.decimal}<small>${edgeA.fraction} exact</small></td><td>+${edgeB.decimal}<small>${edgeB.fraction} exact</small></td></tr>` +
-        `<tr><th scope="row">Your hold</th><td>${yoursA}</td><td>${yoursB}</td></tr>` +
         `<tr><th scope="row">Your EV loss</th><td>${cost(a)}</td><td>${cost(b)}</td></tr></tbody></table>` +
         renderPairShift(holdA, holdB, a.bestRow, aOnB, bOnA, b.bestRow) + `</div>`;
       return { title: "Single-discard comparison", detail: explanation, rule };
@@ -7840,20 +7884,24 @@
       return explanation;
     }
 
+    function gradeReviewResult(grade) {
+      return {
+        cards: grade.hand.slice(),
+        userMask: grade.userRow.mask,
+        bestMask: grade.correct ? grade.userRow.mask : grade.bestRow.mask,
+        userCredits: evPayoutCredits(grade.userRow.ev),
+        bestCredits: evPayoutCredits(grade.evaluation.bestEv),
+        outcome: grade.correct ? "correct" : grade.close ? "close" : "incorrect"
+      };
+    }
+
     function rememberLastHand(grades, { title, detail, rule = "" }, denom = appState.denom) {
       const { gameId, mode, coins, customStp } = appState;
       appState.lastHand = {
         gameId, mode, coins, denom, customStp: gameId === "custom" && customStp,
         customPays: gameId === "custom" ? Array.from(machinePayVector()) : null,
         title, detail, rule,
-        results: grades.map(grade => ({
-          cards: grade.hand.slice(),
-          userMask: grade.userRow.mask,
-          bestMask: grade.correct ? grade.userRow.mask : grade.bestRow.mask,
-          userCredits: evPayoutCredits(grade.userRow.ev),
-          bestCredits: evPayoutCredits(grade.evaluation.bestEv),
-          outcome: grade.correct ? "correct" : grade.close ? "close" : "incorrect"
-        }))
+        results: grades.map(gradeReviewResult)
       };
       el.lastHandBtn.hidden = false;
       // Legacy restores pass null because they did not record a denomination.
@@ -7877,22 +7925,53 @@
       return formatEvAccuracy({ bestEv, lostEv });
     }
 
-    function lastHandEvAmount(credits, denom) {
+    function lastHandEvAmount(credits, denom, compact = false) {
+      if (compact) return `${credits.toFixed(6)} credits`;
       const dollars = denom === null ? "" : `<strong>${evCurrency.format(credits * denom)} / hand</strong>`;
       return `${dollars}${credits.toFixed(6)} credits / hand`;
     }
 
-    function lastHandResultMarkup(result, denom, label) {
+    function reviewCardMarkup(card, slot, result, paired) {
+      const image = `<img src="${cardImageSrc(card)}" alt="${cardName(card)}" width="240" height="349">`;
+      if (!paired) return image;
+      const bit = 1 << slot;
+      const chosen = result.userMask & bit;
+      const best = result.bestMask & bit;
+      const mark = chosen ? (best ? "Held" : "Extra") : (best ? "Missed" : "");
+      return `<div class="paired-review-card" data-hold-mark="${mark.toLowerCase()}">${image}` +
+        (mark ? `<span class="paired-review-mark">${mark}</span>` : "") + "</div>";
+    }
+
+    function pairedReviewDifferences(cards, userMask, bestMask) {
+      const extra = maskToCards(cards, userMask & ~bestMask);
+      const missed = maskToCards(cards, bestMask & ~userMask);
+      if (!extra.length && !missed.length) return "";
+      const choices = [["Extra", extra], ["Missed", missed]].filter(([, hand]) => hand.length);
+      return `<p class="paired-review-differences">${choices.map(([label, hand]) =>
+        `<span><strong>${label}</strong> ${handLabel(hand)}</span>`).join("")}</p>`;
+    }
+
+    function lastHandResultMarkup(result, denom, label = "") {
       const { cards, outcome, userMask, bestMask, userCredits, bestCredits } = result;
-      const images = cards.map(card => `<img src="${cardImageSrc(card)}" alt="${cardName(card)}" width="240" height="349">`).join("");
+      const paired = Boolean(label);
+      const compactEv = paired && denom === null;
+      const images = cards.map((card, slot) => reviewCardMarkup(card, slot, result, paired)).join("");
+      const dealt = paired ? "" : '<div class="last-hand-dealt-label">Dealt</div>';
+      const differences = paired ? pairedReviewDifferences(cards, userMask, bestMask) : "";
       return `<article class="last-hand-result"><h3>${label}${LAST_HAND_OUTCOMES.get(outcome)}</h3>` +
-        `<div class="last-hand-dealt-label">Dealt</div><div class="last-hand-cards" role="group" aria-label="Dealt cards">${images}</div>` +
+        `${dealt}<div class="last-hand-cards" role="group" aria-label="Dealt cards">${images}</div>` +
         `<dl class="last-hand-choices">` +
         `<div><dt>Your hold</dt><dd>${handLabel(maskToCards(cards, userMask))}</dd>` +
-        `<dt>Your EV</dt><dd>${lastHandEvAmount(userCredits, denom)}</dd></div>` +
+        `<dt>Your EV</dt><dd>${lastHandEvAmount(userCredits, denom, compactEv)}</dd></div>` +
         `<div><dt>Best hold</dt><dd>${handLabel(maskToCards(cards, bestMask))}</dd>` +
-        `<dt>Best EV</dt><dd>${lastHandEvAmount(bestCredits, denom)}</dd></div>` +
-        `</dl></article>`;
+        `<dt>Best EV</dt><dd>${lastHandEvAmount(bestCredits, denom, compactEv)}</dd></div>` +
+        `</dl>${differences}</article>`;
+    }
+
+    function archivedHandResultsMarkup(results, denom) {
+      if (results.length === 1) return lastHandResultMarkup(results[0], denom);
+      return `<div class="paired-review-hands">${lastHandResultMarkup(results[0], denom, "Hand A · ")}` +
+        `${lastHandResultMarkup(results[1], denom, "Hand B · ")}</div>`;
     }
 
     function reviewWagerText({ gameId, coins, customStp }) {
@@ -7905,8 +7984,7 @@
       const { denom, customPays, results, title, detail, rule } = review;
       const denomination = denom === null ? "Original denomination unavailable" : `${wagerMoney(denom)} per coin`;
       panel.querySelector("[data-archived-context]").textContent = `${prefix}${reviewWagerText(review)} · ${denomination}`;
-      panel.querySelector("[data-archived-results]").innerHTML = results.map((result, i) =>
-        lastHandResultMarkup(result, denom, results.length === 2 ? (i === 0 ? "Hand A · " : "Hand B · ") : "")).join("");
+      panel.querySelector("[data-archived-results]").innerHTML = archivedHandResultsMarkup(results, denom);
       panel.querySelector("[data-archived-why]").textContent = `${title}. ${detail}`;
       const remember = panel.querySelector("[data-archived-rule]");
       remember.querySelector("span").textContent = rule;

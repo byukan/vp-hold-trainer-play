@@ -17,6 +17,7 @@ QUIZ_RECAP_BASELINE_VERSION = "1.8.19"
 QUIZ_RECAP_BASELINE_COMMIT = "e30d039ec1e99e4d4fc73cefb2f128c345d6a39c"
 QUIZ_RECAP_BASELINE_HTML = "5bcd27a56615d0b94cf8153fc9c3a3fcd6fd292d80f1feaa632a285125289043"
 QUIZ_RECAP_BASELINE_APK = "628067b63e1abd920a59f1c61383f7c8298ebfab6497270ac6878f7b13685e29"
+QUIZ_RECAP_NATIVE_PREDECESSOR = (QUIZ_RECAP_BASELINE_VERSION, QUIZ_RECAP_BASELINE_APK)
 QUIZ_RECAP_SUPPLEMENTAL_SUITE = "test_quiz_recap.py"
 QUIZ_RECAP_BROWSER_RUNNER = "audit_quiz_recap_browser.py"
 QUIZ_RECAP_NATIVE_RUNNER = "android/audit_native_quiz_recap.py"
@@ -70,11 +71,12 @@ def read_json(data: bytes) -> dict[str, Any]:
     return report
 
 
-def verify_native_identity(report: dict[str, Any], sdk: int, apk_sha: str, html_sha: str) -> None:
+def verify_native_identity(report: dict[str, Any], sdk: int, apk_sha: str, html_sha: str,
+                           predecessor_apk_sha: str) -> None:
     require(report.get("schemaVersion") == 1 and report.get("androidApi") == sdk and
             report.get("avd") == NATIVE_AVDS[sdk] and isinstance(report.get("webView"), str) and
             bool(report["webView"].strip()) and report.get("networkOffline") is True and report.get("compactCssWidth") == 320 and
-            report.get("predecessorApkSha256") == QUIZ_RECAP_BASELINE_APK and
+            report.get("predecessorApkSha256") == predecessor_apk_sha and
             report.get("installedApkSha256") == apk_sha and report.get("packagedHtmlSha256") == html_sha and
             report.get("runnerSha256") == digest((QA / QUIZ_RECAP_NATIVE_RUNNER).read_bytes()) and
             report.get("touchInputSourceSha256") == digest((QA / "android/NativeTapSequence.java").read_bytes()) and
@@ -106,10 +108,9 @@ def verify_tap(tap: Any, action: str) -> tuple[int, int]:
     return down, up
 
 
-def verify_upgrade(upgrade: Any, sdk: int) -> None:
+def verify_upgrade(upgrade: Any, sdk: int, predecessor_version: str) -> None:
     require(isinstance(upgrade, dict) and is_digest(upgrade.get("preInstallSaveSha256")) and
-            upgrade["preInstallSaveSha256"] == upgrade.get("postInstallSaveSha256") and
-            is_digest(upgrade.get("postLaunchSaveSha256")) and
+            upgrade["preInstallSaveSha256"] == upgrade.get("postInstallSaveSha256") == upgrade.get("postLaunchSaveSha256") and
             is_digest(upgrade.get("historyBeforeResumeSha256")) and
             upgrade["historyBeforeResumeSha256"] == upgrade.get("historyAfterResumeSha256") and
             upgrade.get("packId") == "middle_holds" and upgrade.get("coins") == 6 and
@@ -120,7 +121,7 @@ def verify_upgrade(upgrade: Any, sdk: int) -> None:
             type(upgrade.get("priorMistakes")) is int and upgrade["priorMistakes"] > 0 and
             upgrade["priorGradedHands"] == upgrade.get("postResumeGradedHands") and
             upgrade["priorMistakes"] == upgrade.get("postResumeMistakes"),
-            f"The API {sdk} Quiz recap update must preserve actual 1.8.19 practice bytes, history and the paused held hand.")
+            f"The API {sdk} Quiz recap update must preserve actual {predecessor_version} practice bytes, history and the paused held hand.")
     verify_tap(upgrade.get("nativeResumeTap"), "Resume Middle Holds")
 
 
@@ -219,13 +220,15 @@ def verify_enlarged_review(enlarged: Any, sdk: int) -> None:
             f"The Android API {sdk} enlarged Quiz review title must stay above two separately reachable controls.")
 
 
-def collect_native_quiz(read: Callable[[str], bytes], sdk: int, html_sha: str, apk_sha: str) -> dict[str, bytes]:
+def collect_native_quiz(read: Callable[[str], bytes], sdk: int, html_sha: str, apk_sha: str, *,
+                        predecessor: tuple[str, str] = QUIZ_RECAP_NATIVE_PREDECESSOR) -> dict[str, bytes]:
     root = f"quiz-native/api{sdk}"
     path = f"{root}/quiz-recap-native-result.json"
     evidence = {path: read(path)}
     report = read_json(evidence[path])
-    verify_native_identity(report, sdk, apk_sha, html_sha)
-    verify_upgrade(report.get("upgrade"), sdk)
+    predecessor_version, predecessor_apk_sha = predecessor
+    verify_native_identity(report, sdk, apk_sha, html_sha, predecessor_apk_sha)
+    verify_upgrade(report.get("upgrade"), sdk, predecessor_version)
     top_hands = verify_native_round(report.get("round"), report["upgrade"], sdk)
     verify_native_review(report.get("review"), top_hands, sdk)
     verify_enlarged_review(report.get("enlargedText"), sdk)
@@ -356,9 +359,10 @@ def collect_browser_quiz(read: Callable[[str], bytes], root: str, profile: str, 
     return evidence
 
 
-def quiz_recap_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str) -> dict[str, bytes]:
+def quiz_recap_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str, *,
+                        native_predecessor: tuple[str, str] = QUIZ_RECAP_NATIVE_PREDECESSOR) -> dict[str, bytes]:
     evidence = collect_browser_quiz(read, QUIZ_RECAP_BASELINE_BROWSER_DIR, "baseline", QUIZ_RECAP_BASELINE_HTML)
     evidence.update(collect_browser_quiz(read, QUIZ_RECAP_CANDIDATE_BROWSER_DIR, "candidate", html_sha))
     for sdk in (34, 36):
-        evidence.update(collect_native_quiz(read, sdk, html_sha, apk_sha))
+        evidence.update(collect_native_quiz(read, sdk, html_sha, apk_sha, predecessor=native_predecessor))
     return evidence

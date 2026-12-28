@@ -38,7 +38,11 @@ With an unfinished Quiz saved, confirm the menu offers Resume for that round. Us
 
 Complete an ordinary six-coin Royal Caribbean STP Jacks quiz and compare each grade with the independent EV oracle. Check the exact Hold score and the EV-weighted round accuracy. Review all nine hands and verify that the largest EV loss appears first. Change the active game and reopen the review to verify its original wager and EVs. Complete a paired quiz and verify Hand A stays locked without revealing grades or a review before grading Hand B. In the same browser origin, resume a round saved by the published 1.8.19 app. Keep its score and show the available hand in the partial recap.
 
-At 200% system text, tap Finish through the recorded touchscreen coordinates and verify that the completed score stays visible. A fresh tap must open Review hands. Scroll to Why and return with Escape or Android Back. On both Android runtimes, install the candidate over the signed 1.8.19 app with nonempty practice and a paused held hand. Check the practice file immediately after installation, then open the held hand, finish the round, and reopen its review after an offline restart. Require the focused browser receipts and both native Quiz recap receipts in the guarded package.
+At 200% system text, tap Finish through the recorded touchscreen coordinates and verify that the completed score stays visible. A fresh tap must open Review hands. Scroll to Why and return with Escape or Android Back. On both Android runtimes, install the candidate over the current signed predecessor with nonempty practice and a paused held hand. Check the practice file immediately after installation, then open the held hand, finish the round, and reopen its review after an offline restart. Require the focused browser receipts and both native Quiz recap receipts in the guarded package.
+
+For a paired review, lock Hand A and confirm there are no grades or review controls. Advance to Hand B and verify the answers stay hidden until Grade Pair. Choose a known wrong hold for A and the best hold for B, then confirm the result names both outcomes. On compact portrait, tap the fully visible Review both hands control and measure a target height of at least 44 CSS pixels. Verify the original five cards for each hand, Your hold, Best hold, both exact EVs, and Held, Extra, and Missed marks. At doubled text, check separate full-width Review and Show Hand B EVs actions and readable Extra and Missed card names.
+
+Keep the current grade and practice through closing, cold reopening, and advancing to the next pair. Open Last hand and verify it still shows both original deals. Complete a paired quiz and reopen its archived review. For the native paired checks, install the candidate over the public 1.8.20 app with a saved graded pair on Android API 34 and 36. Compare the raw practice save at installation, cold launch, and after closing the review. Run the full Quiz recap tests on both exact HTML copies.
 
 Exercise Deal → Hold → Draw and Deal → Draw in a single native touchscreen sequence with no pause between actions. Verify that Draw grades the current hand once. As soon as the result and Deal button are visible, begin a separate tap and confirm that the next hand appears ready to Draw. Check that a compatibility click from the Draw contact and the release of a stale contact that began before grading leave the finished hand in place. Include a short same-card and Draw-button finger drift, a canceled gesture, and simultaneous card holds.
 
@@ -85,6 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.16
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.17/index.html -o "$evidence/deal-baseline-1.8.17.html"
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.18/index.html -o "$evidence/practice-baseline-1.8.18.html"
 curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.19/index.html -o "$evidence/quiz-baseline-1.8.19.html"
+curl -fsSL https://raw.githubusercontent.com/byukan/vp-hold-trainer-play/v1.8.20/index.html -o "$evidence/paired-baseline-1.8.20.html"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
   "$evidence/hold-baseline-1.8.16.html" --browser-selection-parity-baseline --evidence "$evidence/web-selection-parity-baseline"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py \
@@ -97,6 +102,10 @@ uv run --python 3.12 --with playwright==1.58.0 python qa/audit_quiz_recap_browse
 uv run --python 3.12 --with playwright==1.58.0 python qa/audit_quiz_recap_browser.py \
   "$candidate" --predecessor "$evidence/quiz-baseline-1.8.19.html" \
   --profile candidate --evidence "$evidence/quiz-recap-browser-candidate"
+uv run --python 3.12 --with playwright==1.58.0 python qa/audit_paired_browser.py \
+  "$evidence/paired-baseline-1.8.20.html" --profile baseline --evidence "$evidence/paired-browser-baseline"
+uv run --python 3.12 --with playwright==1.58.0 python qa/audit_paired_browser.py \
+  "$candidate" --profile candidate --evidence "$evidence/paired-browser-candidate"
 uv run --python 3.12 --with playwright==1.58.0 python qa/visible_journeys.py "$candidate" --evidence "$evidence/web-ui"
 uv run --python 3.12 --with playwright==1.58.0 python qa/verify_web_pinch.py \
   --baseline "$evidence/zoomable-1.8.6.html" --candidate "$candidate" --evidence "$evidence/web-pinch"
@@ -111,6 +120,8 @@ uv run --python 3.12 --with playwright==1.58.0 python qa/accessibility_audit.py 
 Each focused control is expected to exit with status 1 and save provenance. The 1.8.16 Hold and 1.8.17 Deal controls record six expected failures each. The 1.8.18 control records 14 failures covering the former layout, missing Last Hand, and identical audio cues. Continue after recording those results. The full candidate runs require zero failures. The packager invokes the Android release gate with both candidate browser reports, the current Android evidence, and the pinned historical receipts. The pinch gate pins the 1.8.6 control SHA-256 `4a31ea89a60aa4f7be7f6a9a71929bce29aa844b6ba4a47f46a8befd1cf923d4`. The signed Android 1.8.0 release and the browser commit `f5c070c` provide additional known-failing fixtures for older controls. [Packaging commands](PACKAGE.md)
 
 The 1.8.19 Quiz recap control records eight completed Quiz journeys that reach the scorecard with no Review hands action. The focused candidate run requires all eight to pass. The supplemental Quiz recap matrix also runs on both exact HTML copies.
+
+The 1.8.20 paired control returns status 1 with four expected failures. In each, the original pair is graded and the comparison opens with zero dealt card faces. The candidate must pass all four paired journeys in Chromium and WebKit, and the signed APK must pass the native paired proof on both Android runtimes.
 
 The axe audit retains the raw `meta-viewport` finding in default locked views. The supported release policy requires clean zoom-enabled scans at both phone sizes in both engines, plus the actual zoom and keyboard preference checks on both exact HTML copies. Review manual findings with rendered evidence and record the coverage in the release report.
 
