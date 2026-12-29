@@ -7,6 +7,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+from verify_ios_audio import (
+    IOS_AUDIO_PREDECESSOR_APK, IOS_AUDIO_PREDECESSOR_HTML, IOS_AUDIO_PREDECESSOR_VERSION,
+    requires_ios_audio_results,
+)
 from verify_paytable_layout import (
     PAYTABLE_PREDECESSOR_APK, PAYTABLE_PREDECESSOR_HTML, PAYTABLE_PREDECESSOR_VERSION,
     requires_paytable_layout_results,
@@ -73,6 +77,8 @@ def verify_native_identity(report: dict[str, Any], sdk: int, html_sha: str, apk_
 
 
 def native_pair_predecessor(version: str) -> tuple[str, str, str, int]:
+    if requires_ios_audio_results(version):
+        return IOS_AUDIO_PREDECESSOR_VERSION, IOS_AUDIO_PREDECESSOR_APK, IOS_AUDIO_PREDECESSOR_HTML, 2
     if requires_paytable_layout_results(version):
         return PAYTABLE_PREDECESSOR_VERSION, PAYTABLE_PREDECESSOR_APK, PAYTABLE_PREDECESSOR_HTML, 2
     if requires_hold_volume_results(version):

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.23" />
+  <meta name="vp-trainer-version" content="1.8.24" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -4988,13 +4988,17 @@
 
 
     // --- Sound effects (WebAudio, no external files) ---
+    const appleTouchAudio = !window.VpTrainerDevice &&
+      (/iPhone|iPad|iPod/i.test(navigator.userAgent ?? "") ||
+       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
     let audioCtx = null;
+    let deferredAppleSound = null;
     function ensureAudio() {
       try {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
         if (!audioCtx) audioCtx = new AC();
-        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+        if (!appleTouchAudio && audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
         return audioCtx;
       } catch (_) { return null; }
     }
@@ -5015,6 +5019,16 @@
     }
     function playSound(kind, delay = 0) {
       if (!appState.soundOn) return;
+      if (appleTouchAudio) {
+        if (document.hidden) return;
+        if (audioCtx?.state !== "running") {
+          // Hold commits on touch down. Safari may first allow audio on release.
+          deferredAppleSound = { kind, hand: currentHand, at: performance.now() };
+          return;
+        }
+        // A newer cue played immediately supersedes any earlier queued cue.
+        deferredAppleSound = null;
+      }
       try {
         if (kind === "correct") { playTone(880, 0, 0.14, "sine", 0.16); playTone(1318.5, 0.11, 0.22, "sine", 0.16); }
         else if (kind === "dealtWin") {
@@ -5058,6 +5072,61 @@
         if (audioCtx.state === "running" && cue.startTime <= now) return true;
         cue.oscillator.stop(now);
         return false;
+      });
+    }
+
+    function discardAppleAudio() {
+      const previous = audioCtx;
+      audioCtx = null;
+      cardHoldCues = [];
+      try {
+        if (previous && previous.state !== "closed") previous.close().catch(() => {});
+      } catch (_) {}
+    }
+
+    function resetAppleAudio() {
+      deferredAppleSound = null;
+      discardAppleAudio();
+    }
+
+    function cancelDeferredAppleHold() {
+      if (deferredAppleSound?.kind === "hold" || deferredAppleSound?.kind === "releaseHold") {
+        deferredAppleSound = null;
+      }
+    }
+
+    function startAppleAudio(event) {
+      if (!event.isTrusted || document.hidden || !appState.soundOn) return;
+      if (event.type === "pointerdown" && event.pointerType !== "mouse") return;
+      if (event.type === "pointerup" && event.pointerType === "mouse") return;
+      if (event.type === "keydown" && event.key === "Escape") return;
+
+      if (audioCtx?.state === "interrupted" || audioCtx?.state === "closed") discardAppleAudio();
+      const ctx = ensureAudio();
+      if (!ctx) return;
+      try {
+        // Do not reuse a pending resume from an earlier interaction. Safari can
+        // still require that resume be called directly inside this event.
+        const ready = ctx.state === "running" ? Promise.resolve() : ctx.resume();
+        ready.then(() => {
+          if (ctx !== audioCtx || ctx.state !== "running" || !appState.soundOn || document.hidden) return;
+          const cue = deferredAppleSound;
+          deferredAppleSound = null;
+          if (cue?.hand === currentHand && performance.now() - cue.at <= 1000) playSound(cue.kind);
+        }, () => {});
+      } catch (_) {}
+    }
+
+    if (appleTouchAudio) {
+      for (const type of ["pointerdown", "pointerup", "touchend", "click", "keydown"]) {
+        window.addEventListener(type, startAppleAudio, { capture: true, passive: true });
+      }
+      // A Home Screen session can return with an apparently running but silent graph.
+      window.addEventListener("pagehide", resetAppleAudio);
+      window.addEventListener("blur", resetAppleAudio);
+      document.addEventListener("visibilitychange", resetAppleAudio);
+      window.addEventListener("pageshow", event => {
+        if (event.persisted) resetAppleAudio();
       });
     }
 
@@ -5286,6 +5355,7 @@
         if (mouseCardDrag?.pointerId === event.pointerId) finishMouseCardDrag(event);
         return;
       }
+      if (appleTouchAudio && event.type === "pointercancel") cancelDeferredAppleHold();
       if (event.type === "pointercancel" && event.pointerType === "touch" && trainerInputPreferences.browserZoom) {
         // Only the browser can claim a native pinch when zoom is enabled.
         stopCardStroke(true);
@@ -5301,7 +5371,10 @@
       const stroke = cardStroke;
       if (!stroke) return;
       cardStroke = null;
-      if (restoreHolds && !checked && currentHand === stroke.hand) updateHeldMask(stroke.startMask);
+      if (restoreHolds && !checked && currentHand === stroke.hand) {
+        if (appleTouchAudio) cancelDeferredAppleHold();
+        updateHeldMask(stroke.startMask);
+      }
     }
 
     function cancelZoomedCardStroke() {
@@ -8682,12 +8755,18 @@
       armedConfirm = intent;
     }
 
-    if (el.soundToggleBtn) el.soundToggleBtn.addEventListener("click", () => {
+    if (el.soundToggleBtn) el.soundToggleBtn.addEventListener("click", event => {
       appState.soundOn = !appState.soundOn;
       saveState();
       renderSoundToggle();
-      if (appState.soundOn) playSound("click");
-      else stopPendingCardHoldCues();
+      if (appState.soundOn) {
+        if (appleTouchAudio) startAppleAudio(event);
+        playSound("click");
+      } else if (appleTouchAudio) {
+        resetAppleAudio();
+      } else {
+        stopPendingCardHoldCues();
+      }
     });
     el.resetStatsBtn.addEventListener("click", () => {
       armConfirm(el.resetStatsBtn, () => {

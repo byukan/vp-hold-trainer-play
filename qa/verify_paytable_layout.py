@@ -6,6 +6,8 @@ import json
 from math import isfinite
 from pathlib import Path
 
+from verify_ios_audio import requires_ios_audio_results
+
 
 PAYTABLE_RELEASE = "1.8.23"
 PAYTABLE_PREDECESSOR_VERSION = "1.8.22"
@@ -37,6 +39,10 @@ def digest(content: bytes) -> str:
 
 def requires_paytable_layout_results(version: str) -> bool:
     return version == PAYTABLE_RELEASE
+
+
+def requires_paytable_regression_results(version: str) -> bool:
+    return requires_paytable_layout_results(version) or requires_ios_audio_results(version)
 
 
 def verify_paytable_predecessor(commit: str, html: bytes) -> None:

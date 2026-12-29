@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 import visible_plan as plan
+from verify_ios_audio import IOS_AUDIO_PREDECESSOR_HTML, requires_ios_audio_results
 from verify_paytable_layout import PAYTABLE_PREDECESSOR_HTML, requires_paytable_layout_results
 from verify_rapid_deal import native_tap_interval
 
@@ -107,18 +108,25 @@ def verify_hold_audio_retained(previous: bytes, candidate: bytes) -> str:
 def verify_hold_volume_measurements(data: bytes, html_sha: str, *, version: str = "1.8.22",
                                     sound_sha: str | None = None) -> None:
     report = json.loads(data)
+    layout_release, ios_release = requires_paytable_layout_results(version), requires_ios_audio_results(version)
     require(isinstance(report, dict) and report.get("beforeHtmlSha256") == HOLD_VOLUME_PREDECESSOR_HTML and
             report.get("candidateHtmlSha256") == html_sha and
-            (version != "1.8.22" or report.get("onlyHoldGainAndVersionChanged") is True) and
+            (layout_release or ios_release or report.get("onlyHoldGainAndVersionChanged") is True) and
             report.get("preDestinationWebAudioSignal") is True,
             "The Hold volume measurement must identify the exact predecessor and released HTML.")
-    if requires_paytable_layout_results(version):
+    if layout_release or ios_release:
         require(report.get("schemaVersion") == 1 and
                 report.get("beforeVersion") == HOLD_VOLUME_PREDECESSOR_VERSION and
                 report.get("candidateVersion") == version and report.get("previewHtmlSha256") == PAYTABLE_PREDECESSOR_HTML and
-                report.get("packagedAndroidHtmlMatchesWeb") is True and report.get("soundSourceMatches122") is True and
-                is_digest(sound_sha) and report.get("soundSourceSha256") == sound_sha,
-                "The Hold volume measurement must preserve the 1.8.22 audio source and measure the exact new artifacts.")
+                report.get("packagedAndroidHtmlMatchesWeb") is True and is_digest(sound_sha),
+                "The Hold volume measurement must identify both exact new artifacts and the original sound fix.")
+    if layout_release:
+        require(report.get("soundSourceMatches122") is True and report.get("soundSourceSha256") == sound_sha,
+                "The Hold volume measurement must preserve the 1.8.22 audio source.")
+    if ios_release:
+        require(report.get("immediatePredecessorHtmlSha256") == IOS_AUDIO_PREDECESSOR_HTML and
+                report.get("toneSourceMatches123") is True and report.get("toneSourceSha256") == sound_sha,
+                "The Hold volume measurement must preserve the published 1.8.23 tone definitions.")
     regression = report.get("regression", {})
     test_source = QA.parent / "tests" / HOLD_VOLUME_SUPPLEMENTAL_SUITE
     require(report.get("candidateTransport") == "localExactArtifact" and is_digest(report.get("waveformRunnerSha256")) and
