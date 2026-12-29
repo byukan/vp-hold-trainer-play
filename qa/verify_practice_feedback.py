@@ -17,6 +17,7 @@ from verify_offline_web_app import OFFLINE_WEB_APP_PREDECESSOR_HTML, requires_of
 from verify_automatic_web_update import AUTOMATIC_UPDATE_PREDECESSOR_HTML, requires_automatic_update_results
 from verify_android_updater import ANDROID_UPDATER_PREDECESSOR_HTML, requires_android_updater_results
 from verify_paytable_layout import PAYTABLE_PREDECESSOR_HTML, requires_paytable_layout_results
+from verify_update_info import UPDATE_INFO_PREDECESSOR_HTML, requires_update_info_results
 from verify_rapid_deal import native_tap_interval
 
 
@@ -137,6 +138,8 @@ def verify_hold_volume_measurements(data: bytes, html_sha: str, *, version: str 
             immediate_prior = AUTOMATIC_UPDATE_PREDECESSOR_HTML
         if requires_android_updater_results(version):
             immediate_prior = ANDROID_UPDATER_PREDECESSOR_HTML
+        if requires_update_info_results(version):
+            immediate_prior = UPDATE_INFO_PREDECESSOR_HTML
         require(report.get("immediatePredecessorHtmlSha256") == immediate_prior and
                 report.get("toneSourceMatches123") is True and report.get("toneSourceSha256") == sound_sha,
                 "The Hold volume measurement must preserve the published 1.8.23 tone definitions.")

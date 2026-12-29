@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from verify_automatic_web_update import requires_automatic_update_regression_results
 from verify_android_updater import ANDROID_UPDATER_RELEASE
+from verify_update_info import UPDATE_INFO_RELEASE
 import re
 
 OFFLINE_WEB_APP_RELEASE = "1.8.26"
@@ -163,7 +164,8 @@ def verify_android_isolation(observed: dict, html: bytes) -> None:
     require(all_true(observed, ("bundledFilePlayable", "bundledFileNoNetworkRequests",
                                  "bundledFileNoWorkerRegistration", "nativeBridgeNoWorkerRequest")),
             "Android file and bridge routes must work without registering the browser worker.")
-    if f'<meta name="vp-trainer-version" content="{ANDROID_UPDATER_RELEASE}"'.encode() in html:
+    if any(f'<meta name="vp-trainer-version" content="{version}"'.encode() in html
+           for version in (ANDROID_UPDATER_RELEASE, UPDATE_INFO_RELEASE)):
         require(all_true(observed, (
             "nativeBridgeNoWorkerRegistration", "nativeBridgeNoOfflineReady", "nativeBridgePlayable",
             "bundledFileNoNativeUpdater", "nativeBridgeHeldUpdateGuard", "nativeBridgeRejectsMismatchedSave",

@@ -8,8 +8,9 @@ import re
 from zipfile import ZipFile
 
 from verify_android_updater import (
-    ANDROID_UPDATER_PREDECESSOR_VERSION, ANDROID_UPDATER_RELEASE, requires_android_updater_results,
+    ANDROID_UPDATER_PREDECESSOR_VERSION, ANDROID_UPDATER_RELEASE, requires_android_updater_regression_results,
 )
+from verify_update_info import UPDATE_INFO_PREDECESSOR_VERSION, UPDATE_INFO_RELEASE
 
 
 AUTOMATIC_UPDATE_RELEASE = "1.8.27"
@@ -56,7 +57,7 @@ def requires_automatic_update_results(version: str) -> bool:
 
 
 def requires_automatic_update_regression_results(version: str) -> bool:
-    return requires_automatic_update_results(version) or requires_android_updater_results(version)
+    return requires_automatic_update_results(version) or requires_android_updater_regression_results(version)
 
 
 def verify_automatic_update_predecessor(commit: str, html: bytes, worker: bytes) -> None:
@@ -218,7 +219,7 @@ def verify_cold_install_over(observed: dict, current: dict, upgrade: dict | None
         require(observed.get("automaticUpgradeHtmlSha256") == current["htmlSha256"] and
                 observed.get("automaticUpgradeNavigations") == 1 and observed.get("automaticUpgradePreservedHeldMask") == 9 and
                 isinstance(before, str) and bool(re.fullmatch("[0-9a-f]{64}", before)) and before == after,
-                "The installed 1.8.27 trainer must also apply 1.8.28 from a live foreground and preserve the exact held practice.")
+                "The installed predecessor must also apply the current release from a live foreground and preserve the exact held practice.")
 
 
 def verify_foreground(observed: dict, checked: bool, successor: dict) -> None:
@@ -314,14 +315,20 @@ def automatic_update_evidence(read: Callable[[str], bytes], old_html: bytes, old
     evidence = {baseline_path: read(baseline_path), candidate_path: read(candidate_path)}
     baseline, candidate = read_receipt(evidence[baseline_path]), read_receipt(evidence[candidate_path])
     previous = artifact_identity(AUTOMATIC_UPDATE_PREDECESSOR_VERSION, old_html, old_worker)
-    release = ANDROID_UPDATER_RELEASE if upgrade_html is not None else AUTOMATIC_UPDATE_RELEASE
+    released_version = re.search(rb'<meta name="vp-trainer-version" content="(\d+\.\d+\.\d+)"', html)
+    require(released_version is not None, "Automatic update tests must identify the exact current version.")
+    release = released_version[1].decode()
+    upgrade_versions = {ANDROID_UPDATER_RELEASE: ANDROID_UPDATER_PREDECESSOR_VERSION,
+                        UPDATE_INFO_RELEASE: UPDATE_INFO_PREDECESSOR_VERSION}
+    require(release == AUTOMATIC_UPDATE_RELEASE or release in upgrade_versions, "Unknown automatic update release.")
     current = artifact_identity(release, html, worker)
     upgrade = None
-    if upgrade_html is not None:
-        require(upgrade_worker is not None, "The actual automatic-update predecessor needs its exact worker.")
-        upgrade = artifact_identity(ANDROID_UPDATER_PREDECESSOR_VERSION, upgrade_html, upgrade_worker)
+    if release in upgrade_versions:
+        require(upgrade_html is not None and upgrade_worker is not None,
+                "The actual automatic-update predecessor needs its exact HTML and worker.")
+        upgrade = artifact_identity(upgrade_versions[release], upgrade_html, upgrade_worker)
         require(candidate.get("upgradeFrom") == upgrade,
-                "The current automatic update report must identify the exact installed 1.8.27 upgrade sources.")
+                "The current automatic update report must identify the exact installed upgrade sources.")
     old_next = synthetic_successor(previous["version"], old_html, old_worker)
     new_next = synthetic_successor(current["version"], html, worker)
     verify_report(baseline, "baseline", previous, previous, old_next)

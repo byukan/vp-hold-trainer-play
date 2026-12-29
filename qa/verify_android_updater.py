@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import re
 
+from verify_update_info import UPDATER_FIXTURES as UPDATE_INFO_FIXTURES, requires_update_info_results
+
 
 ANDROID_UPDATER_RELEASE = "1.8.28"
 ANDROID_UPDATER_BUILD = 54
@@ -81,6 +83,10 @@ def digest(content: bytes) -> str:
 
 def requires_android_updater_results(version: str) -> bool:
     return version == ANDROID_UPDATER_RELEASE
+
+
+def requires_android_updater_regression_results(version: str) -> bool:
+    return requires_android_updater_results(version) or requires_update_info_results(version)
 
 
 def verify_android_updater_predecessor(commit: str, html: bytes, worker: bytes) -> None:
@@ -257,15 +263,16 @@ def verify_installation_case_results(cases: dict, report: dict) -> None:
     verify_approvals(cases, report)
 
 
-def verify_updater_device_report(report: dict, api: int, html_sha: str, apk_sha: str) -> None:
+def verify_updater_device_report(report: dict, api: int, html_sha: str, apk_sha: str, release_version: str) -> None:
     require(report.get("schemaVersion") == 1 and report.get("apiLevel") == api and report.get("avd") == AVDS[api] and
             report.get("candidateApkSha256") == apk_sha and report.get("candidateHtmlSha256") == html_sha and
             isinstance(report.get("webView"), str) and bool(report["webView"].strip()) and
             report.get("transport") == "same-signer instrumentation / trusted private HTTPS over adb reverse" and
             report.get("runnerSha256") == digest((QA / ANDROID_UPDATER_RUNNER).read_bytes()) and
             report.get("instrumentationSourceSha256") == digest((QA / ANDROID_UPDATER_INSTRUMENTATION).read_bytes()), "The updater proof must identify exact release bytes and its isolated Android runtime.")
-    require(report.get("fixtureVersion") == "1.8.29" and report.get("fixtureVersionCode") == 55 and
-            all(report.get(field) == expected for field, expected in FIXTURES.items()) and
+    fixtures, version, build = (UPDATE_INFO_FIXTURES, "1.8.30", 56) if requires_update_info_results(release_version) else (FIXTURES, "1.8.29", 55)
+    require(report.get("fixtureVersion") == version and report.get("fixtureVersionCode") == build and
+            all(report.get(field) == expected for field, expected in fixtures.items()) and
             report.get("fixtureSignerSha256") == ANDROID_PRODUCTION_SIGNER and
             report.get("installedVersionCode") == report["fixtureVersionCode"] and
             report.get("installedApkSha256") == report["fixtureApkSha256"],
@@ -295,7 +302,8 @@ def read_updater_screens(read: Callable[[str], bytes], folder: str, names: dict)
     return evidence
 
 
-def android_updater_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str) -> dict[str, bytes]:
+def android_updater_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str, *,
+                             release_version: str = ANDROID_UPDATER_RELEASE) -> dict[str, bytes]:
     evidence = {}
     avds = set()
     for api in (34, 36):
@@ -304,7 +312,7 @@ def android_updater_evidence(read: Callable[[str], bytes], html_sha: str, apk_sh
         raw = read(path)
         report = json.loads(raw)
         require(isinstance(report, dict), "The device updater receipt must be a JSON object.")
-        verify_updater_device_report(report, api, html_sha, apk_sha)
+        verify_updater_device_report(report, api, html_sha, apk_sha, release_version)
         evidence[path] = raw
         avds.add(report["avd"])
         evidence.update(read_updater_screens(read, folder, report.get("screenshots")))

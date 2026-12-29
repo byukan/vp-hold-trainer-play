@@ -1,8 +1,10 @@
-# VP Hold Trainer 1.8.28
+# VP Hold Trainer 1.8.29
 
-[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.28)
+[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.29)
 
-On Android, install signed build 54 over your existing app and tap **Update** to keep your practice. On later launches, the app checks for verified updates while online and waits for a safe moment to apply them. If Android asks, allow installation from VP Hold Trainer. Eligible devices can apply future updates automatically. When Android asks for approval, tap **Update** on its prompt. [Download the signed Android APK](https://github.com/byukan/vp-hold-trainer-play/releases/download/v1.8.28/vp-hold-trainer-1.8.28.apk)
+Open **Menu** and scroll to **About & updates** to see the installed version and the last update check. Tap **Check for updates** to retry while online. The app also checks for updates automatically.
+
+On Android, install signed build 55 over your existing app and tap **Update** to keep your practice. On later launches, the app checks for verified updates while online and waits for a safe moment to apply them. If Android asks, allow installation from VP Hold Trainer. Eligible devices can apply future updates automatically. When Android asks for approval, tap **Update** on its prompt. [Download the signed Android APK](https://github.com/byukan/vp-hold-trainer-play/releases/download/v1.8.29/vp-hold-trainer-1.8.29.apk)
 
 On iPhone, open VP Hold Trainer from your existing Home Screen icon. The web trainer checks and applies updates automatically when online, waits for a safe moment during play, and keeps your saved session. For offline play, open the same icon online and wait for **Ready to play offline** in **Menu**.
 
@@ -20,6 +22,6 @@ Use Settings to control single-key shortcuts. On the web, Settings also offers o
 
 Custom paytables with payouts only at max coins open at the playable wager. Hands with many tied holds keep the EV and short explanation readable.
 
-![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.28.png)
+![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.29.png)
 
 [Release checks](qa/RELEASE.md)

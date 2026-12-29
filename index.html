@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.28" />
+  <meta name="vp-trainer-version" content="1.8.29" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -2073,6 +2073,16 @@
       .settings-panel .stat-cell:nth-child(n+5) { border-top: 1px solid #5477a972; padding-top: 6px; }
       .settings-panel .stat-cell:last-child { grid-column: span 3; }
     }
+    .update-details {
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .update-details dl { display: grid; gap: 8px; margin: 8px 0; }
+    .update-details dt { color: var(--muted); }
+    .update-details dd { margin: 2px 0 0; }
+    .update-details p { margin: 8px 0; }
+    .update-details .btn-sm { width: 100%; min-height: 48px; white-space: normal; }
+    .update-details button[aria-disabled="true"] { cursor: progress; }
     .settings-section-title {
       margin: 0;
       padding-top: 8px;
@@ -3142,6 +3152,15 @@
         <div class="panel-body">
           <div class="selftest-list" id="selftestList"></div>
         </div>
+      </section>
+      <section class="update-details" id="updateDetails" aria-labelledby="updatesTitle">
+        <h3 class="settings-section-title" id="updatesTitle">About &amp; updates</h3>
+        <dl>
+          <div><dt>Installed version</dt><dd id="installedAppVersion"></dd></div>
+          <div><dt>Last check</dt><dd id="lastUpdateCheck">Not checked yet</dd></div>
+        </dl>
+        <p id="updateCheckStatus" role="status" data-state="never"></p>
+        <button type="button" class="btn-sm" id="checkForUpdatesBtn">Check for updates</button>
       </section>
       <details class="custom-pt-editor">
         <summary>Custom paytable</summary>
@@ -9007,26 +9026,105 @@
   </script>
 <script>
   (() => {
-    if (window.VpTrainerDevice || !window.isSecureContext ||
+    const pageVersion = document.querySelector('meta[name="vp-trainer-version"]').content;
+    const checkButton = document.getElementById("checkForUpdatesBtn");
+    const versionLabel = document.getElementById("installedAppVersion");
+    const lastCheckLabel = document.getElementById("lastUpdateCheck");
+    const checkStatus = document.getElementById("updateCheckStatus");
+    const messages = {
+      never: "Updates are checked automatically when you open the trainer online.",
+      checking: "Checking for updates…",
+      current: "You're up to date.",
+      offline: "You're offline. Reconnect to check for updates.",
+      failed: "Couldn't check for updates. Try again.",
+      unavailable: "Open the live trainer to check for updates.",
+      installing: "Installing the update…",
+      approval: "Android needs your approval to install the update.",
+      postponed: "Update postponed. Use Check for updates to try again."
+    };
+
+    function renderUpdateInfo(info = {}) {
+      const known = info.state === "available" || Object.prototype.hasOwnProperty.call(messages, info.state);
+      const state = known ? info.state : "never";
+      const version = info.version || pageVersion;
+      versionLabel.textContent = Number.isSafeInteger(info.build) ? `${version} · build ${info.build}` : version;
+      const previousTime = lastCheckLabel.querySelector("time");
+      if (Number.isSafeInteger(info.lastCheckedAt) && info.lastCheckedAt > 0 && info.lastCheckedAt <= 8640000000000000) {
+        const date = new Date(info.lastCheckedAt);
+        const iso = date.toISOString();
+        if (previousTime?.dateTime !== iso) {
+          const time = document.createElement("time");
+          time.dateTime = iso;
+          time.textContent = date.toLocaleString();
+          lastCheckLabel.textContent = "";
+          lastCheckLabel.appendChild(time);
+        }
+      } else if (previousTime) {
+        lastCheckLabel.textContent = "Not checked yet";
+      }
+      const message = state === "available"
+        ? `${info.availableVersion ? `Update ${info.availableVersion}` : "Update"} ready. It will apply when practice can safely reopen.`
+        : messages[state];
+      if (checkStatus.textContent !== message) checkStatus.textContent = message;
+      checkStatus.dataset.state = state;
+      checkButton.setAttribute("aria-disabled", String(state === "checking" || state === "installing" || state === "unavailable"));
+    }
+
+    if (window.VpTrainerDevice) {
+      if (typeof window.VpTrainerDevice.updateStatus !== "function" ||
+          typeof window.VpTrainerDevice.checkForUpdates !== "function") {
+        renderUpdateInfo({ state: "unavailable" });
+        return;
+      }
+      const syncNativeStatus = () => {
+        try { renderUpdateInfo(JSON.parse(window.VpTrainerDevice.updateStatus())); }
+        catch (_) { renderUpdateInfo({ state: "failed" }); }
+      };
+      window.addEventListener("vp-trainer-native-update-status", syncNativeStatus);
+      checkButton.addEventListener("click", () => {
+        if (checkButton.getAttribute("aria-disabled") === "true") return;
+        window.VpTrainerDevice.checkForUpdates();
+        syncNativeStatus();
+      });
+      syncNativeStatus();
+      return;
+    }
+
+    if (!window.isSecureContext ||
         (location.protocol !== "https:" && location.protocol !== "http:") ||
-        !navigator.serviceWorker || !window.MessageChannel) return;
+        !navigator.serviceWorker || !window.MessageChannel) {
+      renderUpdateInfo({ state: "unavailable" });
+      return;
+    }
     const scope = new URL("./", location.href);
-    if (location.pathname !== scope.pathname && location.pathname !== scope.pathname + "index.html") return;
+    if (location.pathname !== scope.pathname && location.pathname !== scope.pathname + "index.html") {
+      renderUpdateInfo({ state: "unavailable" });
+      return;
+    }
 
     const workers = navigator.serviceWorker;
     const workerURL = new URL("sw.js", scope).href;
     const status = document.getElementById("offlinePracticeStatus");
-    const pageVersion = document.querySelector('meta[name="vp-trainer-version"]').content;
     const activePointers = new Set();
     const activeKeys = new Set();
     const UPDATE_INPUT_QUIET_MS = 450;
+    const UPDATE_CHECK_KEY = "vp_hold_trainer_last_web_update_check_v1";
     let registration;
     let requestId = 0;
+    let appliedStatusId = 0;
+    let pendingCheck = null;
+    let lastCheck = {};
     let availableVersion = pageVersion;
     let beforeInteraction = true;
     let quietUntil = 0;
     let updateTimer = 0;
     let reloading = false;
+
+    try { lastCheck = JSON.parse(localStorage.getItem(UPDATE_CHECK_KEY)) || {}; } catch (_) {}
+    if (lastCheck.state === "available" && !isNewerVersion(lastCheck.availableVersion, pageVersion)) {
+      lastCheck.state = "current";
+    }
+    renderUpdateInfo(lastCheck);
 
     function isNewerVersion(candidate, previous) {
       if (typeof candidate !== "string" || !/^\d+\.\d+\.\d+$/.test(candidate)) return false;
@@ -9063,7 +9161,7 @@
       }, Math.max(0, Math.ceil(quietUntil - performance.now())));
     }
 
-    function askWorker(type = "vp-trainer-offline-status") {
+    function askWorker(type = "vp-trainer-offline-status", reply) {
       const worker = workers.controller;
       if (!worker || worker.scriptURL !== workerURL) return;
       const id = ++requestId;
@@ -9074,12 +9172,15 @@
         channel.port1.close();
         if (worker !== workers.controller) return;
         const ready = data?.ready === true;
-        if (id === requestId) {
+        // Starting a new check must not hide an already verified offline copy.
+        if (id > appliedStatusId) {
+          appliedStatusId = id;
           status.textContent = ready ? "Ready to play offline." : "";
           status.hidden = !ready;
           document.documentElement.dataset.offlineReady = String(ready);
         }
         if (ready && isNewerVersion(data.version, availableVersion)) availableVersion = data.version;
+        if (reply) reply(data);
         applyWhenReady();
       };
       try {
@@ -9090,13 +9191,40 @@
       }
     }
 
-    function checkForUpdate() {
+    function completeCheck(state, checkedAt = Date.now(), version = null) {
+      if (pendingCheck) clearTimeout(pendingCheck.timer);
+      pendingCheck = null;
+      lastCheck = { state, lastCheckedAt: checkedAt, availableVersion: version };
+      try { localStorage.setItem(UPDATE_CHECK_KEY, JSON.stringify(lastCheck)); } catch (_) {}
+      renderUpdateInfo(lastCheck);
+    }
+
+    function checkWithController() {
+      const request = pendingCheck;
+      const worker = workers.controller;
+      if (!request || !worker || worker.scriptURL !== workerURL || request.worker === worker) return;
+      request.worker = worker;
+      askWorker("vp-trainer-refresh", response => {
+        if (pendingCheck !== request || worker !== workers.controller || !response?.checkResult) return;
+        if (response.checkResult !== "ok") {
+          completeCheck(navigator.onLine ? "failed" : "offline", response.checkedAt);
+          return;
+        }
+        const newer = isNewerVersion(response.version, pageVersion);
+        completeCheck(newer ? "available" : "current", response.checkedAt, newer ? response.version : null);
+      });
+    }
+
+    function checkForUpdate(manual = false) {
+      if (pendingCheck) return;
       if (!navigator.onLine) {
+        if (manual) completeCheck("offline");
         askWorker();
         return;
       }
-      // An offline launch can be controlled even if its register call fails.
-      askWorker("vp-trainer-refresh");
+      pendingCheck = { timer: setTimeout(() => completeCheck(navigator.onLine ? "failed" : "offline"), 12000) };
+      renderUpdateInfo({ ...lastCheck, state: "checking" });
+      checkWithController();
       const existing = registration ? Promise.resolve(registration) : workers.getRegistration(scope.href);
       existing.then(result => {
         if (result?.scope === scope.href) {
@@ -9150,13 +9278,19 @@
     window.addEventListener("vp-trainer-practice-committed", applyWhenReady);
     window.addEventListener("blur", clearActiveInputs);
 
-    workers.addEventListener("controllerchange", () => askWorker());
+    workers.addEventListener("controllerchange", () => {
+      askWorker();
+      if (pendingCheck) checkWithController();
+      else checkForUpdate();
+    });
+    checkButton.addEventListener("click", () => checkForUpdate(true));
     askWorker();
     workers.register(workerURL, { scope: scope.href, updateViaCache: "none" }).then(result => {
       registration = result;
       return workers.ready;
     }).then(() => askWorker()).catch(() => {});
-    window.addEventListener("online", checkForUpdate);
+    checkForUpdate();
+    window.addEventListener("online", () => checkForUpdate());
     window.addEventListener("pageshow", event => {
       if (event.persisted) reopen();
     });

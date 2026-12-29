@@ -1,5 +1,5 @@
 /* The trainer is a single self-contained HTML document. */
-const VERSION = "1.8.28";
+const VERSION = "1.8.29";
 const SCOPE = new URL(self.registration.scope);
 const TRAINER_URL = SCOPE.href;
 const SHELL_DATABASE = "vp-hold-trainer-offline-shell";
@@ -121,11 +121,14 @@ async function refreshTrainer() {
   try {
     const stored = await storedTrainer(shell);
     // An older CDN response cannot displace a newer verified shell.
-    if (stored && compareVersions(shell.version, stored.version) < 0) return offlineResponse(stored);
+    if (stored && compareVersions(shell.version, stored.version) < 0) {
+      return { response: offlineResponse(stored), saved: true };
+    }
+    return { response, saved: Boolean(stored) };
   } catch (_) {
     // The online trainer still works when the browser cannot save the shell.
   }
-  return response;
+  return { response, saved: false };
 }
 
 let refreshing = null;
@@ -138,7 +141,7 @@ function refreshOnce() {
 
 async function openTrainer() {
   try {
-    return (await refreshOnce()).clone();
+    return (await refreshOnce()).response.clone();
   } catch (_) {
     const fallback = await storedTrainer().catch(() => null);
     return fallback ? offlineResponse(fallback) : new Response("Reconnect to open VP Hold Trainer.", {
@@ -161,9 +164,14 @@ self.addEventListener("message", event => {
   if (!isTrainerURL(event.source?.url) || !reply ||
       (type !== "vp-trainer-offline-status" && type !== "vp-trainer-refresh")) return;
   event.waitUntil((async () => {
-    if (type === "vp-trainer-refresh") await refreshOnce().catch(() => {});
+    const checked = type === "vp-trainer-refresh" ? await refreshOnce().catch(() => null) : null;
     const stored = await storedTrainer().catch(() => null);
-    reply.postMessage({ ready: Boolean(stored), version: stored?.version });
+    const report = { ready: Boolean(stored), version: stored?.version };
+    if (type === "vp-trainer-refresh") {
+      report.checkResult = checked?.saved && stored ? "ok" : "failed";
+      report.checkedAt = Date.now();
+    }
+    reply.postMessage(report);
     reply.close();
   })());
 });
