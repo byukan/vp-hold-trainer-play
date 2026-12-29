@@ -1,5 +1,5 @@
 /* The trainer is a single self-contained HTML document. */
-const VERSION = "1.8.27";
+const VERSION = "1.8.28";
 const SCOPE = new URL(self.registration.scope);
 const TRAINER_URL = SCOPE.href;
 const SHELL_DATABASE = "vp-hold-trainer-offline-shell";

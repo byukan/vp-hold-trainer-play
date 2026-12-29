@@ -7,6 +7,10 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
+from verify_android_updater import (
+    ANDROID_UPDATER_PREDECESSOR_VERSION, ANDROID_UPDATER_RELEASE, requires_android_updater_results,
+)
+
 
 AUTOMATIC_UPDATE_RELEASE = "1.8.27"
 AUTOMATIC_UPDATE_PREDECESSOR_VERSION = "1.8.26"
@@ -51,6 +55,10 @@ def requires_automatic_update_results(version: str) -> bool:
     return version == AUTOMATIC_UPDATE_RELEASE
 
 
+def requires_automatic_update_regression_results(version: str) -> bool:
+    return requires_automatic_update_results(version) or requires_android_updater_results(version)
+
+
 def verify_automatic_update_predecessor(commit: str, html: bytes, worker: bytes) -> None:
     require(commit == AUTOMATIC_UPDATE_PREDECESSOR_COMMIT and digest(html) == AUTOMATIC_UPDATE_PREDECESSOR_HTML and
             digest(worker) == AUTOMATIC_UPDATE_PREDECESSOR_WORKER,
@@ -63,6 +71,14 @@ def verify_unchanged_android_payload(apk: ZipFile) -> None:
     require(names == ANDROID_NATIVE_MEMBERS.keys() | changed and all(
         digest(apk.read(name)) == expected for name, expected in ANDROID_NATIVE_MEMBERS.items()
     ), "The automatic web update must retain the published Android code and resources.")
+
+
+def verify_unchanged_android_resources(apk: ZipFile) -> None:
+    names = [name for name in apk.namelist() if not name.startswith("META-INF/") and not name.endswith("/")]
+    require(len(names) == len(set(names)) and set(names) == ANDROID_NATIVE_MEMBERS.keys() | {"AndroidManifest.xml", "assets/index.html"} and
+            all(digest(apk.read(name)) == expected for name, expected in ANDROID_NATIVE_MEMBERS.items() if name != "classes.dex") and
+            digest(apk.read("classes.dex")) != ANDROID_NATIVE_MEMBERS["classes.dex"],
+            "The native updater may change the compiled Android code, but must retain the existing resources and single trainer HTML.")
 
 
 def verify_unchanged_android_manifest(tree: bytes) -> None:
@@ -188,13 +204,21 @@ def verify_existing_behavior(row: dict, previous: dict, successor: dict) -> None
             "The published 1.8.26 app must demonstrably save a newer shell but retain the foreground document.")
 
 
-def verify_cold_install_over(observed: dict, current: dict) -> None:
-    require(observed.get("previousVersion") == AUTOMATIC_UPDATE_PREDECESSOR_VERSION and
+def verify_cold_install_over(observed: dict, current: dict, upgrade: dict | None = None) -> None:
+    previous_version = upgrade["version"] if upgrade is not None else AUTOMATIC_UPDATE_PREDECESSOR_VERSION
+    require(observed.get("previousVersion") == previous_version and
             observed.get("displayedVersion") == current["version"] and
             observed.get("offlineColdLaunchHtmlSha256") == observed.get("onlineColdLaunchHtmlSha256") == current["htmlSha256"] and
             observed.get("offlineSuccessfulServerResponses") == 0 and observed.get("preservedHeldMask") == 9 and
             observed.get("settingsPreserved") is True and same_raw_practice(observed),
-            "The first online launch after 1.8.26 must open the new shell and preserve practice for offline launch.")
+            "The first online launch after the installed predecessor must open the new shell and preserve practice for offline launch.")
+    if upgrade is not None:
+        before = observed.get("automaticUpgradeRawPracticeHashBefore")
+        after = observed.get("automaticUpgradeRawPracticeHashAfter")
+        require(observed.get("automaticUpgradeHtmlSha256") == current["htmlSha256"] and
+                observed.get("automaticUpgradeNavigations") == 1 and observed.get("automaticUpgradePreservedHeldMask") == 9 and
+                isinstance(before, str) and bool(re.fullmatch("[0-9a-f]{64}", before)) and before == after,
+                "The installed 1.8.27 trainer must also apply 1.8.28 from a live foreground and preserve the exact held practice.")
 
 
 def verify_foreground(observed: dict, checked: bool, successor: dict) -> None:
@@ -252,11 +276,11 @@ def verify_bad_update(observed: dict, current: dict) -> None:
             "Invalid and older network responses must preserve the cached trainer and practice without a reload.")
 
 
-def verify_candidate_case(row: dict, current: dict, successor: dict) -> None:
+def verify_candidate_case(row: dict, current: dict, successor: dict, upgrade: dict | None = None) -> None:
     observed, name = row.get("observed"), row["id"]
     require(isinstance(observed, dict) and row.get("result") == "pass", f"Automatic update check {row['engine']} {name} must pass.")
     if name == "predecessor-cold-upgrade":
-        verify_cold_install_over(observed, current)
+        verify_cold_install_over(observed, current, upgrade)
         return
     if name == "invalid-update-retains-shell":
         verify_bad_update(observed, current)
@@ -283,13 +307,21 @@ def screenshot_member(read: Callable[[str], bytes], folder: str, case: dict) -> 
     return path, data
 
 
-def automatic_update_evidence(read: Callable[[str], bytes], old_html: bytes, old_worker: bytes, html: bytes, worker: bytes) -> dict[str, bytes]:
+def automatic_update_evidence(read: Callable[[str], bytes], old_html: bytes, old_worker: bytes, html: bytes, worker: bytes, *,
+                              upgrade_html: bytes | None = None, upgrade_worker: bytes | None = None) -> dict[str, bytes]:
     baseline_path = f"{AUTOMATIC_UPDATE_BASELINE_EVIDENCE}/results.json"
     candidate_path = f"{AUTOMATIC_UPDATE_CANDIDATE_EVIDENCE}/results.json"
     evidence = {baseline_path: read(baseline_path), candidate_path: read(candidate_path)}
     baseline, candidate = read_receipt(evidence[baseline_path]), read_receipt(evidence[candidate_path])
     previous = artifact_identity(AUTOMATIC_UPDATE_PREDECESSOR_VERSION, old_html, old_worker)
-    current = artifact_identity(AUTOMATIC_UPDATE_RELEASE, html, worker)
+    release = ANDROID_UPDATER_RELEASE if upgrade_html is not None else AUTOMATIC_UPDATE_RELEASE
+    current = artifact_identity(release, html, worker)
+    upgrade = None
+    if upgrade_html is not None:
+        require(upgrade_worker is not None, "The actual automatic-update predecessor needs its exact worker.")
+        upgrade = artifact_identity(ANDROID_UPDATER_PREDECESSOR_VERSION, upgrade_html, upgrade_worker)
+        require(candidate.get("upgradeFrom") == upgrade,
+                "The current automatic update report must identify the exact installed 1.8.27 upgrade sources.")
     old_next = synthetic_successor(previous["version"], old_html, old_worker)
     new_next = synthetic_successor(current["version"], html, worker)
     verify_report(baseline, "baseline", previous, previous, old_next)
@@ -300,6 +332,6 @@ def automatic_update_evidence(read: Callable[[str], bytes], old_html: bytes, old
         verify_existing_behavior(case, previous, old_next)
         evidence.update([screenshot_member(read, AUTOMATIC_UPDATE_BASELINE_EVIDENCE, case)])
     for case in candidate["checks"]:
-        verify_candidate_case(case, current, new_next)
+        verify_candidate_case(case, current, new_next, upgrade)
         evidence.update([screenshot_member(read, AUTOMATIC_UPDATE_CANDIDATE_EVIDENCE, case)])
     return evidence

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.27" />
+  <meta name="vp-trainer-version" content="1.8.28" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -8970,31 +8970,37 @@
       `</div>`
     ).join("");
 
-    if (!window.VpTrainerDevice) {
-      window.addEventListener("vp-trainer-web-update-boundary", ({ detail }) => {
-        if (!detail || pendingBrowserSnapshot || browserWriteScheduled || saveConflictDetected || incompatibleSaveDetected ||
-            checkingLock || cardStroke || mouseCardDrag || handActionPointer || handActionSpace || trainerOverlayOpen() ||
-            document.getElementById("practiceSaveStatus").textContent) return;
+    function updateScreenIsIdle() {
+      return !(saveConflictDetected || incompatibleSaveDetected || checkingLock || cardStroke ||
+        mouseCardDrag || handActionPointer || handActionSpace || trainerOverlayOpen() ||
+        document.getElementById("practiceSaveStatus").textContent);
+    }
 
+    function savedScreenCanReopen(saved, beforeInteraction) {
+      if (saved?.mode !== appState.mode || saved.gameId !== appState.gameId || saved.coins !== appState.coins) return false;
+      // Keep quiz progress and the completion summary on their existing screen.
+      if (appState.mode === "quiz") return quizView === "menu";
+      if (appState.mode === "checker" || currentHand.length === 0) return true;
+      if (!checked && !beforeInteraction) return false;
+      const checkpoint = appState.mode === "trainer" ? saved.trainerCheckpoint : saved.replayCheckpoint;
+      return checkpoint?.version === 1 && checkpoint.gameId === appState.gameId &&
+        checkpoint.coins === appState.coins && checkpoint.payoutBasis === mistakePayoutBasis() &&
+        checkpoint.checked === checked && checkpoint.heldMask === heldMask &&
+        isValidHand(checkpoint.hand) && checkpoint.hand.every((card, index) => card === currentHand[index]);
+    }
+
+    if (window.VpTrainerDevice) {
+      window.vpTrainerAndroidUpdateReady = beforeInteraction => {
+        if (!updateScreenIsIdle()) return false;
+        const saved = readSavedState(() => window.VpTrainerDevice.readState());
+        return saved?.version === 1 && saved.saveRevision === saveRevision && savedScreenCanReopen(saved, beforeInteraction);
+      };
+    } else {
+      window.addEventListener("vp-trainer-web-update-boundary", ({ detail }) => {
+        if (!detail || pendingBrowserSnapshot || browserWriteScheduled || !updateScreenIsIdle()) return;
         const raw = readBrowserSnapshot();
         if (typeof raw !== "string" || raw !== lastBrowserSnapshot) return;
-        const saved = readSavedState(() => raw);
-        if (saved?.mode !== appState.mode || saved.gameId !== appState.gameId || saved.coins !== appState.coins) return;
-        if (appState.mode === "quiz") {
-          // The round and the visible completion summary belong to this session.
-          detail.ready = quizView === "menu";
-          return;
-        }
-        if (appState.mode === "checker" || currentHand.length === 0) {
-          detail.ready = true;
-          return;
-        }
-        if (!checked && !detail.beforeInteraction) return;
-        const checkpoint = appState.mode === "trainer" ? saved.trainerCheckpoint : saved.replayCheckpoint;
-        detail.ready = checkpoint?.version === 1 && checkpoint.gameId === appState.gameId &&
-          checkpoint.coins === appState.coins && checkpoint.payoutBasis === mistakePayoutBasis() &&
-          checkpoint.checked === checked && checkpoint.heldMask === heldMask &&
-          isValidHand(checkpoint.hand) && checkpoint.hand.every((card, index) => card === currentHand[index]);
+        detail.ready = savedScreenCanReopen(readSavedState(() => raw), detail.beforeInteraction);
       });
     }
   })();

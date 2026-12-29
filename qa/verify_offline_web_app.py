@@ -4,7 +4,8 @@ from collections.abc import Callable
 from hashlib import sha256
 import json
 from pathlib import Path
-from verify_automatic_web_update import requires_automatic_update_results
+from verify_automatic_web_update import requires_automatic_update_regression_results
+from verify_android_updater import ANDROID_UPDATER_RELEASE
 import re
 
 OFFLINE_WEB_APP_RELEASE = "1.8.26"
@@ -38,7 +39,7 @@ def requires_offline_web_app_results(version: str) -> bool:
 
 
 def requires_offline_web_app_regression_results(version: str) -> bool:
-    return requires_offline_web_app_results(version) or requires_automatic_update_results(version)
+    return requires_offline_web_app_results(version) or requires_automatic_update_regression_results(version)
 
 
 def verify_offline_web_app_predecessor(commit: str, html: bytes) -> None:
@@ -158,10 +159,15 @@ def verify_scope(observed: dict) -> None:
             "The service worker must leave installer, Android download, and neighboring projects outside its cache.")
 
 
-def verify_android_isolation(observed: dict) -> None:
+def verify_android_isolation(observed: dict, html: bytes) -> None:
     require(all_true(observed, ("bundledFilePlayable", "bundledFileNoNetworkRequests",
                                  "bundledFileNoWorkerRegistration", "nativeBridgeNoWorkerRequest")),
             "Android file and bridge routes must work without registering the browser worker.")
+    if f'<meta name="vp-trainer-version" content="{ANDROID_UPDATER_RELEASE}"'.encode() in html:
+        require(all_true(observed, (
+            "nativeBridgeNoWorkerRegistration", "nativeBridgeNoOfflineReady", "nativeBridgePlayable",
+            "bundledFileNoNativeUpdater", "nativeBridgeHeldUpdateGuard", "nativeBridgeRejectsMismatchedSave",
+        )), "The native update boundary must be bridge-only and reject a stale save revision while preserving play.")
 
 
 def verify_candidate_case(case: dict, html: bytes, worker: bytes) -> None:
@@ -178,7 +184,7 @@ def verify_candidate_case(case: dict, html: bytes, worker: bytes) -> None:
     elif name == "scoped-cache":
         verify_scope(observed)
     else:
-        verify_android_isolation(observed)
+        verify_android_isolation(observed, html)
 
 
 def verify_baseline_case(case: dict) -> None:

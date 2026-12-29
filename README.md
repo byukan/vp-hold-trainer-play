@@ -1,10 +1,10 @@
-# VP Hold Trainer 1.8.26
+# VP Hold Trainer 1.8.28
 
-[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.26)
+[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.28)
 
-On iPhone, open VP Hold Trainer from your existing Home Screen icon while online. In **Menu**, wait for **Ready to play offline**. You can then open that same icon offline and continue your practice. Web updates can load when you reopen the trainer online, so you can finish your current hand.
+On Android, install signed build 54 over your existing app and tap **Update** to keep your practice. On later launches, the app checks for verified updates while online and waits for a safe moment to apply them. If Android asks, allow installation from VP Hold Trainer. Eligible devices can apply future updates automatically. When Android asks for approval, tap **Update** on its prompt. [Download the signed Android APK](https://github.com/byukan/vp-hold-trainer-play/releases/download/v1.8.28/vp-hold-trainer-1.8.28.apk)
 
-On Android, keep the existing app installed, open the signed build 52 APK, and choose **Update** to keep your practice. To continue web practice, use the same browser and site address.
+On iPhone, open VP Hold Trainer from your existing Home Screen icon. The web trainer checks and applies updates automatically when online, waits for a safe moment during play, and keeps your saved session. For offline play, open the same icon online and wait for **Ready to play offline** in **Menu**.
 
 Fallback sizing keeps all five cards visible and available to Hold on older browsers and Android WebViews. This fixes the blank card row that could appear even while Deal and Draw responded.
 
@@ -20,6 +20,6 @@ Use Settings to control single-key shortcuts. On the web, Settings also offers o
 
 Custom paytables with payouts only at max coins open at the playable wager. Hands with many tied holds keep the EV and short explanation readable.
 
-![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.26.png)
+![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.28.png)
 
 [Release checks](qa/RELEASE.md)
