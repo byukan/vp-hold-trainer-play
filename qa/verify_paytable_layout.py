@@ -6,7 +6,7 @@ import json
 from math import isfinite
 from pathlib import Path
 
-from verify_ios_audio import requires_ios_audio_results
+from verify_ios_audio import requires_ios_audio_regression_results
 
 
 PAYTABLE_RELEASE = "1.8.23"
@@ -42,7 +42,7 @@ def requires_paytable_layout_results(version: str) -> bool:
 
 
 def requires_paytable_regression_results(version: str) -> bool:
-    return requires_paytable_layout_results(version) or requires_ios_audio_results(version)
+    return requires_paytable_layout_results(version) or requires_ios_audio_regression_results(version)
 
 
 def verify_paytable_predecessor(commit: str, html: bytes) -> None:

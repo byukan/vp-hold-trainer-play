@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.24" />
+  <meta name="vp-trainer-version" content="1.8.25" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -2933,6 +2933,85 @@
     }
     body.system-large-text .ev-table td.num .ev-usd {
       font-size: calc(13px / var(--android-font-scale));
+    }
+    /* Older Android WebViews drop the viewport sizes above. Keep the grid
+       in the flow there so its cards cannot spill behind the controls. */
+    @supports not (height: 100svh) {
+      .app {
+        min-height: 100vh;
+        --app-top: max(12px, env(safe-area-inset-top, 0px));
+        --app-gap: 4px;
+        --draw-height: 56px;
+      }
+      body.hand-in-play:not(.system-large-text) .app {
+        height: auto;
+        min-height: 100vh;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel {
+        display: grid;
+        flex: 1 0 auto;
+        min-height: auto;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.58fr);
+        grid-template-areas: "progress progress" "pays wager" "verdict verdict" "cards cards";
+        grid-template-rows: auto auto minmax(56px, 1fr) auto;
+      }
+      body.hand-in-play:not(.system-large-text) .quiz-progress-bar { grid-area: progress; }
+      body.hand-in-play:not(.system-large-text) .machine-paytable { grid-area: pays; }
+      body.hand-in-play:not(.system-large-text) .machine-pays { display: none; }
+      body.hand-in-play:not(.system-large-text) .machine-paytable-toggle {
+        position: relative;
+        min-height: 44px;
+        width: 100%;
+        align-items: center;
+        background: var(--surface);
+        border-color: var(--trim);
+      }
+      body.hand-in-play:not(.system-large-text) .machine-readout { grid-area: wager; }
+      body.hand-in-play:not(.system-large-text) .verdict {
+        grid-area: verdict;
+        height: auto;
+        min-height: 56px;
+        max-height: none;
+        overflow: visible;
+      }
+      body.hand-in-play:not(.system-large-text) .table-area {
+        grid-area: cards;
+        padding-block: 27px 8px;
+      }
+      body.hand-in-play:not(.system-large-text) .cards-grid {
+        width: 100%;
+        margin-inline: auto;
+      }
+      body.hand-in-play:not(.system-large-text) .card-face { max-height: none; }
+      body.hand-in-play:not(.system-large-text) .controls { margin-top: 0; }
+
+      body.system-large-text.hand-in-play .app { padding-bottom: 12px; }
+      body.system-large-text.hand-in-play .controls {
+        position: static;
+        padding: 0;
+      }
+
+      .settings-panel.open {
+        top: max(8px, env(safe-area-inset-top, 0px));
+        max-height: calc(100vh - 16px);
+      }
+      #evPanel.open { max-height: min(84vh, 660px); }
+      #evPanel .panel-body { max-height: min(64vh, 392px); }
+      .hand-review { max-height: calc(100vh - 24px); }
+
+      @media (max-width: 279px) {
+        .mode-tab { font-size: 10px; letter-spacing: 0; padding-inline: 1px; }
+      }
+    }
+    @supports not (aspect-ratio: 240 / 349) {
+      .card-face::before {
+        content: "";
+        display: block;
+        flex: none;
+        width: 100%;
+        padding-top: 145.4167%;
+      }
+      .card-img { position: absolute; top: 0; left: 0; }
     }
 </style>
 </head>
@@ -7288,7 +7367,7 @@
 
     function hintCards(cards) {
       const names = cards.slice().sort((a, b) => a - b).map(cardName);
-      return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names.at(-1);
+      return names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
     }
 
     function straightBlockers(hand, keep) {
@@ -7584,7 +7663,7 @@
         `Exact comparison · ${signedCredits(evPayoutCredits(best.ev - other.ev))} cr/hand`;
       const detail = [`${label(best)} averages ${credits(best)} credits per hand. ${label(other)} averages ${credits(other)}.`];
       const factors = payoutChanges(other, best, machinePayVector()).sort((a, b) => b.ev - a.ev);
-      for (const factor of [factors[0], factors.at(-1)]) {
+      for (const factor of [factors[0], factors[factors.length - 1]]) {
         if (Math.abs(factor.ev) > EPS) detail.push(describePayoutSwing(factor, best, other));
       }
       const summary = tied ? `${tiedCount} holds have the same EV.` :
@@ -8002,7 +8081,7 @@
     function recordQuizRecap(review) {
       if (!quizWagerLocked() || !activeQuizPack?.total) return;
       const index = quizRunHandIdx - review.results.length + 1;
-      if (index > (quizRunEntries.at(-1)?.index ?? -1)) quizRunEntries.push({ index, review });
+      if (index > (quizRunEntries[quizRunEntries.length - 1]?.index ?? -1)) quizRunEntries.push({ index, review });
     }
 
     function quizRecapAccuracy(recap) {

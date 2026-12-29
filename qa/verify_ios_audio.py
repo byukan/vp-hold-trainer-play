@@ -5,6 +5,8 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
+from verify_legacy_viewport import requires_legacy_viewport_results
+
 
 IOS_AUDIO_RELEASE = "1.8.24"
 IOS_AUDIO_PREDECESSOR_VERSION = "1.8.23"
@@ -42,6 +44,10 @@ def digest(content: bytes) -> str:
 
 def requires_ios_audio_results(version: str) -> bool:
     return version == IOS_AUDIO_RELEASE
+
+
+def requires_ios_audio_regression_results(version: str) -> bool:
+    return requires_ios_audio_results(version) or requires_legacy_viewport_results(version)
 
 
 def verify_ios_audio_predecessor(commit: str, html: bytes) -> None:
