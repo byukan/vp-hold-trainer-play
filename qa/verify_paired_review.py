@@ -7,6 +7,10 @@ import json
 from pathlib import Path
 from typing import Any
 
+from verify_paytable_layout import (
+    PAYTABLE_PREDECESSOR_APK, PAYTABLE_PREDECESSOR_HTML, PAYTABLE_PREDECESSOR_VERSION,
+    requires_paytable_layout_results,
+)
 from verify_practice_feedback import (
     HOLD_VOLUME_PREDECESSOR_APK, HOLD_VOLUME_PREDECESSOR_HTML, HOLD_VOLUME_PREDECESSOR_VERSION,
     is_box, is_digest, require, requires_hold_volume_results, verify_screen,
@@ -68,11 +72,16 @@ def verify_native_identity(report: dict[str, Any], sdk: int, html_sha: str, apk_
             f"Paired-review evidence must identify Android API {sdk}, both APKs, exact HTML, and trusted touch and EV sources.")
 
 
-def verify_upgrade(baseline: Any, upgrade: Any, sdk: int, *, current_prior: bool) -> None:
-    previous_version, previous_apk, previous_html, card_groups = (
-        (HOLD_VOLUME_PREDECESSOR_VERSION, HOLD_VOLUME_PREDECESSOR_APK, HOLD_VOLUME_PREDECESSOR_HTML, 2) if current_prior else
-        (PAIRED_REVIEW_PREDECESSOR_VERSION, PAIRED_REVIEW_PREDECESSOR_APK, PAIRED_REVIEW_PREDECESSOR_HTML, 0)
-    )
+def native_pair_predecessor(version: str) -> tuple[str, str, str, int]:
+    if requires_paytable_layout_results(version):
+        return PAYTABLE_PREDECESSOR_VERSION, PAYTABLE_PREDECESSOR_APK, PAYTABLE_PREDECESSOR_HTML, 2
+    if requires_hold_volume_results(version):
+        return HOLD_VOLUME_PREDECESSOR_VERSION, HOLD_VOLUME_PREDECESSOR_APK, HOLD_VOLUME_PREDECESSOR_HTML, 2
+    return PAIRED_REVIEW_PREDECESSOR_VERSION, PAIRED_REVIEW_PREDECESSOR_APK, PAIRED_REVIEW_PREDECESSOR_HTML, 0
+
+
+def verify_upgrade(baseline: Any, upgrade: Any, sdk: int, predecessor: tuple[str, str, str, int]) -> None:
+    previous_version, previous_apk, previous_html, card_groups = predecessor
     require(isinstance(baseline, dict) and baseline.get("originalHandGroups") == card_groups and
             baseline.get("apkSha256") == previous_apk and baseline.get("htmlSha256") == previous_html,
             f"The Android API {sdk} published {previous_version} paired comparison must show {card_groups} original card groups.")
@@ -179,10 +188,10 @@ def collect_native_pair(read: Callable[[str], bytes], sdk: int, html_sha: str, a
     path = f"{root}/pair-review-native-result.json"
     evidence = {path: read(path)}
     report = read_json(evidence[path])
-    current_prior = requires_hold_volume_results(version)
-    previous_apk = HOLD_VOLUME_PREDECESSOR_APK if current_prior else PAIRED_REVIEW_PREDECESSOR_APK
-    verify_native_identity(report, sdk, html_sha, apk_sha, previous_apk)
-    verify_upgrade(report.get("baseline"), report.get("upgrade"), sdk, current_prior=current_prior)
+    predecessor = native_pair_predecessor(version)
+    current_prior = predecessor[3] == 2
+    verify_native_identity(report, sdk, html_sha, apk_sha, predecessor[1])
+    verify_upgrade(report.get("baseline"), report.get("upgrade"), sdk, predecessor)
     hands = verify_native_pair_hands(report.get("fresh"), sdk)
     if current_prior:
         verify_native_review(report["baseline"].get("review"), f"Android API {sdk} previous saved pair", hands)

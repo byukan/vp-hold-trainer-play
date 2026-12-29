@@ -1,8 +1,10 @@
-# VP Hold Trainer 1.8.22
+# VP Hold Trainer 1.8.23
 
-[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.22)
+[Play in your browser](https://byukan.github.io/vp-hold-trainer-play/) · [Open the QR install page](https://byukan.github.io/vp-hold-trainer-play/install/) · [Download the Android update and complete handoff](https://github.com/byukan/vp-hold-trainer-play/releases/tag/v1.8.23)
 
 On Android, keep the existing app installed, open the downloaded APK, and choose **Update** to keep your practice. To continue web practice, use the same browser and site address.
+
+The payout chart is visible directly in Trainer on more compact portrait screens. During a hand, tap **See Pays / EVs** for the full table or to review all Hold EVs after Draw. Compact Replay, compact quizzes, and enlarged-text layouts use this button for payouts.
 
 The portrait cabinet gives the card faces and Hold targets more room. Touch a card to change its Hold immediately, or press two cards together. Swipe across the row to change each card as you reach it. Drag back onto a card to change it again. Each finger changes the cards it touches independently. Tap Draw to grade the hand. Once the result appears, tap Deal whenever you are ready for the next hand. On taller phones, the large cards and Draw sit a little higher. Hold and Release have distinct sounds. The Hold cue is louder so card selections are easier to hear. Use **Last Hand** after Deal to review the previous cards, EV, and reason. The trainer checks all 32 holds and shows your EV, the best EV, and the short reason above the cards. **Why?** opens the full explanation. EV accuracy weights each decision by the value lost, and the streak counts consecutive optimal decisions.
 
@@ -12,6 +14,6 @@ Use Settings to control single-key shortcuts. On the web, Settings also offers o
 
 Custom paytables with payouts only at max coins open at the playable wager. Hands with many tied holds keep the EV and short explanation readable.
 
-![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.22.png)
+![Browser QR](install/browser.png) ![Android install QR](install/android-1.8.23.png)
 
 [Release checks](qa/RELEASE.md)

@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 import visible_plan as plan
+from verify_paytable_layout import PAYTABLE_PREDECESSOR_HTML, requires_paytable_layout_results
 from verify_rapid_deal import native_tap_interval
 
 
@@ -91,12 +92,33 @@ def verify_hold_volume_change(prior: bytes, candidate: bytes) -> None:
             "The 1.8.22 trainer HTML must change only the Hold gain and version from the published 1.8.21.")
 
 
-def verify_hold_volume_measurements(data: bytes, html_sha: str) -> None:
+def verify_hold_audio_retained(previous: bytes, candidate: bytes) -> str:
+    start = b"    // --- Sound effects (WebAudio, no external files) ---"
+    end = b"    // Build 5 reusable card slot DOM nodes once"
+    require(all(source.count(start) == source.count(end) == 1 for source in (previous, candidate)),
+            "The exact trainer HTML must contain one Hold and Release audio implementation.")
+    before = previous.split(start, 1)[1].split(end, 1)[0]
+    current = candidate.split(start, 1)[1].split(end, 1)[0]
+    require(bool(current) and before == current,
+            "This layout release must retain the published Hold and Release audio implementation.")
+    return sha256(current).hexdigest()
+
+
+def verify_hold_volume_measurements(data: bytes, html_sha: str, *, version: str = "1.8.22",
+                                    sound_sha: str | None = None) -> None:
     report = json.loads(data)
     require(isinstance(report, dict) and report.get("beforeHtmlSha256") == HOLD_VOLUME_PREDECESSOR_HTML and
-            report.get("candidateHtmlSha256") == html_sha and report.get("onlyHoldGainAndVersionChanged") is True and
+            report.get("candidateHtmlSha256") == html_sha and
+            (version != "1.8.22" or report.get("onlyHoldGainAndVersionChanged") is True) and
             report.get("preDestinationWebAudioSignal") is True,
             "The Hold volume measurement must identify the exact predecessor and released HTML.")
+    if requires_paytable_layout_results(version):
+        require(report.get("schemaVersion") == 1 and
+                report.get("beforeVersion") == HOLD_VOLUME_PREDECESSOR_VERSION and
+                report.get("candidateVersion") == version and report.get("previewHtmlSha256") == PAYTABLE_PREDECESSOR_HTML and
+                report.get("packagedAndroidHtmlMatchesWeb") is True and report.get("soundSourceMatches122") is True and
+                is_digest(sound_sha) and report.get("soundSourceSha256") == sound_sha,
+                "The Hold volume measurement must preserve the 1.8.22 audio source and measure the exact new artifacts.")
     regression = report.get("regression", {})
     test_source = QA.parent / "tests" / HOLD_VOLUME_SUPPLEMENTAL_SUITE
     require(report.get("candidateTransport") == "localExactArtifact" and is_digest(report.get("waveformRunnerSha256")) and

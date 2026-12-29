@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.22" />
+  <meta name="vp-trainer-version" content="1.8.23" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -2568,6 +2568,24 @@
       body.hand-in-play .ev-comparison .verdict-detail { font-size: 11.5px; line-height: 1.25; }
       body.hand-in-play .inline-review { padding: 3px 6px; font-size: 11px; line-height: 1.25; }
       body.hand-in-play .inline-review .memory-hint { font-size: 11px; }
+    }
+    @media (680px < height <= 820px) and (max-aspect-ratio: 5/8) and (orientation: portrait) {
+      /* Use the flexible feedback space for payouts in Trainer. */
+      body.hand-in-play:not(.system-large-text) #modePanel[aria-labelledby="trainerTab"] {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "pays" "verdict" "wager" "cards";
+        grid-template-rows: auto minmax(92px, 1fr) auto auto;
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel[aria-labelledby="trainerTab"] .machine-pays {
+        display: grid;
+        height: clamp(108px, 15svh, 120px);
+      }
+      body.hand-in-play:not(.system-large-text) #modePanel[aria-labelledby="trainerTab"] .machine-paytable-toggle {
+        position: absolute;
+        align-items: flex-start;
+        border-color: transparent;
+        background: transparent;
+      }
     }
     @media (570px < height <= 820px) and (orientation: landscape) {
       body.hand-in-play:not(.system-large-text) .cards-grid {
