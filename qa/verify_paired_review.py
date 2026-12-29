@@ -15,6 +15,10 @@ from verify_legacy_viewport import (
     LEGACY_VIEWPORT_PREDECESSOR_APK, LEGACY_VIEWPORT_PREDECESSOR_HTML, LEGACY_VIEWPORT_PREDECESSOR_VERSION,
     requires_legacy_viewport_results,
 )
+from verify_offline_web_app import (
+    OFFLINE_WEB_APP_PREDECESSOR_APK, OFFLINE_WEB_APP_PREDECESSOR_HTML, OFFLINE_WEB_APP_PREDECESSOR_VERSION,
+    requires_offline_web_app_results,
+)
 from verify_paytable_layout import (
     PAYTABLE_PREDECESSOR_APK, PAYTABLE_PREDECESSOR_HTML, PAYTABLE_PREDECESSOR_VERSION,
     requires_paytable_layout_results,
@@ -81,6 +85,8 @@ def verify_native_identity(report: dict[str, Any], sdk: int, html_sha: str, apk_
 
 
 def native_pair_predecessor(version: str) -> tuple[str, str, str, int]:
+    if requires_offline_web_app_results(version):
+        return OFFLINE_WEB_APP_PREDECESSOR_VERSION, OFFLINE_WEB_APP_PREDECESSOR_APK, OFFLINE_WEB_APP_PREDECESSOR_HTML, 2
     if requires_legacy_viewport_results(version):
         return LEGACY_VIEWPORT_PREDECESSOR_VERSION, LEGACY_VIEWPORT_PREDECESSOR_APK, LEGACY_VIEWPORT_PREDECESSOR_HTML, 2
     if requires_ios_audio_results(version):

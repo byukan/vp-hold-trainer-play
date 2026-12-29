@@ -13,6 +13,7 @@ from typing import Any
 import visible_plan as plan
 from verify_ios_audio import IOS_AUDIO_PREDECESSOR_HTML, requires_ios_audio_regression_results
 from verify_legacy_viewport import LEGACY_VIEWPORT_PREDECESSOR_HTML, requires_legacy_viewport_results
+from verify_offline_web_app import OFFLINE_WEB_APP_PREDECESSOR_HTML, requires_offline_web_app_results
 from verify_paytable_layout import PAYTABLE_PREDECESSOR_HTML, requires_paytable_layout_results
 from verify_rapid_deal import native_tap_interval
 
@@ -125,7 +126,11 @@ def verify_hold_volume_measurements(data: bytes, html_sha: str, *, version: str 
         require(report.get("soundSourceMatches122") is True and report.get("soundSourceSha256") == sound_sha,
                 "The Hold volume measurement must preserve the 1.8.22 audio source.")
     if ios_release:
-        immediate_prior = LEGACY_VIEWPORT_PREDECESSOR_HTML if requires_legacy_viewport_results(version) else IOS_AUDIO_PREDECESSOR_HTML
+        immediate_prior = IOS_AUDIO_PREDECESSOR_HTML
+        if requires_legacy_viewport_results(version):
+            immediate_prior = LEGACY_VIEWPORT_PREDECESSOR_HTML
+        if requires_offline_web_app_results(version):
+            immediate_prior = OFFLINE_WEB_APP_PREDECESSOR_HTML
         require(report.get("immediatePredecessorHtmlSha256") == immediate_prior and
                 report.get("toneSourceMatches123") is True and report.get("toneSourceSha256") == sound_sha,
                 "The Hold volume measurement must preserve the published 1.8.23 tone definitions.")

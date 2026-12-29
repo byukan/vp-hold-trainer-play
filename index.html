@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.25" />
+  <meta name="vp-trainer-version" content="1.8.26" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -3039,6 +3039,7 @@
         <button type="button" class="btn-sm" id="settingsCloseBtn">Close</button>
       </div>
       <p class="practice-save-status settings-save-status" id="settingsPracticeSaveStatus" role="status"></p>
+      <p class="practice-save-status" id="offlinePracticeStatus" role="status" hidden></p>
       <div>
         <label class="setting-label" for="gameSelect" id="gameSelectLabel">Paytable (per coin at 5-coin max bet)</label>
         <select id="gameSelect" class="game-select"></select>
@@ -8969,5 +8970,74 @@
     ).join("");
   })();
   </script>
+<script>
+  (() => {
+    if (window.VpTrainerDevice || !window.isSecureContext ||
+        (location.protocol !== "https:" && location.protocol !== "http:") ||
+        !navigator.serviceWorker || !window.MessageChannel) return;
+    const scope = new URL("./", location.href);
+    if (location.pathname !== scope.pathname && location.pathname !== scope.pathname + "index.html") return;
+
+    const workers = navigator.serviceWorker;
+    const workerURL = new URL("sw.js", scope).href;
+    const status = document.getElementById("offlinePracticeStatus");
+    let registration;
+    let requestId = 0;
+
+    function askWorker(type = "vp-trainer-offline-status") {
+      const worker = workers.controller;
+      if (!worker || worker.scriptURL !== workerURL) return;
+      const id = ++requestId;
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => channel.port1.close(), 8000);
+      channel.port1.onmessage = ({ data }) => {
+        clearTimeout(timer);
+        channel.port1.close();
+        if (id !== requestId) return;
+        const ready = data?.ready === true;
+        status.textContent = ready ? "Ready to play offline." : "";
+        status.hidden = !ready;
+        document.documentElement.dataset.offlineReady = String(ready);
+      };
+      try {
+        worker.postMessage({ type }, [channel.port2]);
+      } catch (_) {
+        clearTimeout(timer);
+        channel.port1.close();
+      }
+    }
+
+    function checkForUpdate() {
+      if (!navigator.onLine) {
+        askWorker();
+        return;
+      }
+      // Saving a newer page for the next launch leaves the active hand alone.
+      // An offline launch can be controlled even if its register call fails.
+      askWorker("vp-trainer-refresh");
+      const existing = registration ? Promise.resolve(registration) : workers.getRegistration(scope.href);
+      existing.then(result => {
+        if (result?.scope === scope.href) {
+          registration = result;
+          return registration.update();
+        }
+      }).catch(() => {});
+    }
+
+    workers.addEventListener("controllerchange", () => askWorker());
+    askWorker();
+    workers.register(workerURL, { scope: scope.href, updateViaCache: "none" }).then(result => {
+      registration = result;
+      return workers.ready;
+    }).then(() => askWorker()).catch(() => {});
+    window.addEventListener("online", checkForUpdate);
+    window.addEventListener("pageshow", event => {
+      if (event.persisted) checkForUpdate();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) checkForUpdate();
+    });
+  })();
+</script>
 </body>
 </html>

@@ -8,6 +8,10 @@ from os.path import commonprefix
 from pathlib import Path
 import re
 
+from verify_offline_web_app import (
+    OFFLINE_WEB_APP_PREDECESSOR_APK, OFFLINE_WEB_APP_PREDECESSOR_HTML, requires_offline_web_app_results,
+)
+
 
 LEGACY_VIEWPORT_RELEASE = "1.8.25"
 LEGACY_VIEWPORT_PREDECESSOR_VERSION = "1.8.24"
@@ -17,6 +21,8 @@ LEGACY_VIEWPORT_PREDECESSOR_APK = "09c42d397eae4e09c5d0ce7bdcdd2432e8bd43e61f775
 LEGACY_VIEWPORT_NATIVE_PREDECESSOR = (LEGACY_VIEWPORT_PREDECESSOR_VERSION, LEGACY_VIEWPORT_PREDECESSOR_APK)
 LEGACY_VIEWPORT_RUNNER = "audit_legacy_viewport.py"
 LEGACY_NATIVE_RUNNER = "android/audit_legacy_webview.py"
+LEGACY_NATIVE_UPGRADE_RUNNER = "android/audit_legacy_webview_upgrade.py"
+LEGACY_NATIVE_UPGRADE_EVIDENCE = "legacy-native-upgrade"
 LEGACY_VIEWPORT_PROOF_SOURCES = (LEGACY_VIEWPORT_RUNNER, LEGACY_NATIVE_RUNNER)
 LEGACY_NATIVE_EVIDENCE = "legacy-native"
 LEGACY_ANDROID_API = 31
@@ -55,6 +61,10 @@ def digest(content: bytes) -> str:
 
 def requires_legacy_viewport_results(version: str) -> bool:
     return version == LEGACY_VIEWPORT_RELEASE
+
+
+def requires_legacy_viewport_regression_results(version: str) -> bool:
+    return requires_legacy_viewport_results(version) or requires_offline_web_app_results(version)
 
 
 def verify_legacy_viewport_predecessor(commit: str, html: bytes) -> None:
@@ -281,14 +291,15 @@ def native_phase(state: dict, action: str, face_count: int) -> None:
                 "The legacy Android layout must put Draw below five separate in-viewport cards.")
 
 
-def read_native_receipt(read: Callable[[str], bytes], profile: str, apk_sha: str, html_sha: str) -> tuple[dict, bytes]:
-    raw = read(f"{LEGACY_NATIVE_EVIDENCE}/{profile}.json")
+def read_native_receipt(read: Callable[[str], bytes], profile: str, apk_sha: str, html_sha: str, *,
+                        directory: str = LEGACY_NATIVE_EVIDENCE, runner: str = LEGACY_NATIVE_RUNNER) -> tuple[dict, bytes]:
+    raw = read(f"{directory}/{profile}.json")
     report = read_report(raw)
     require(report.get("schemaVersion") == 1 and report.get("profile") == profile and
             report.get("apkSha256") == apk_sha and report.get("htmlSha256") == html_sha and
             report.get("packageName") == ANDROID_PACKAGE and report.get("androidApi") == LEGACY_ANDROID_API and
             report.get("avdName") == LEGACY_AVD and report.get("webviewVersion") == LEGACY_WEBVIEW_VERSION and
-            report.get("viewportDensityDpi") == 160 and report.get("runnerSha256") == digest((QA / LEGACY_NATIVE_RUNNER).read_bytes()),
+            report.get("viewportDensityDpi") == 160 and report.get("runnerSha256") == digest((QA / runner).read_bytes()),
             "Actual legacy Android evidence must identify the exact APK and HTML on the stock API 31 WebView 91 guest.")
     require(isinstance(report.get("states"), dict), "Include every older WebView rendered checkpoint.")
     return report, raw
@@ -305,17 +316,17 @@ def verify_native_red(receipt: dict) -> None:
             "The exact older Android control must reproduce blank cards, misplaced Draw and one persisted grade.")
 
 
-def verify_native_green(receipt: dict, red: dict) -> None:
+def verify_native_green(receipt: dict, baseline: dict, prior_apk: str = LEGACY_VIEWPORT_PREDECESSOR_APK) -> None:
     states = receipt["states"]
     actions = {"reopened": "DEAL", "nextFromOld": "DRAW", "ready": "DRAW", "held": "DRAW", "graded": "DEAL", "next": "DRAW"}
     require(states.keys() == actions.keys(), "The older Android candidate must reopen, Hold, Draw and Deal.")
     for state, action in actions.items():
         native_phase(states[state], action, 5)
-        require(states[state]["viewportBounds"] == red["states"]["ready"]["viewportBounds"] and
-                states[state]["screenPixels"] == red["states"]["ready"]["screenPixels"],
+        require(states[state]["viewportBounds"] == baseline["states"]["ready"]["viewportBounds"] and
+                states[state]["screenPixels"] == baseline["states"]["ready"]["screenPixels"],
                 "Older Android before and after comparisons must use the same emulated screen.")
-    saved = red["savedGradeSha256"]
-    require(receipt.get("priorApkSha256") == LEGACY_VIEWPORT_PREDECESSOR_APK and
+    saved = baseline["savedGradeSha256"]
+    require(receipt.get("priorApkSha256") == prior_apk and
             saved == receipt.get("saveBeforeInstallSha256") == receipt.get("saveAfterInstallSha256") and
             receipt.get("keptOldGrade") is True and receipt.get("heldMask") == 1 and
             receipt.get("savedStateCheckedBeforeReopen") is True and
@@ -334,27 +345,59 @@ def native_viewport_evidence(read: Callable[[str], bytes], html_sha: str, apk_sh
     current, new_raw = read_native_receipt(read, "candidate", apk_sha, html_sha)
     verify_native_red(baseline)
     verify_native_green(current, baseline)
-    evidence = {f"{LEGACY_NATIVE_EVIDENCE}/baseline.json": old_raw, f"{LEGACY_NATIVE_EVIDENCE}/candidate.json": new_raw}
-    for receipt in (baseline, current):
-        for phase, state in receipt["states"].items():
-            expected = phase.replace("nextFromOld", "next-from-old")
-            filename = state.get("screenshot")
-            require(filename == f"{receipt['profile']}-{expected}.png", "Name each older Android screenshot by its observed state.")
-            record_native_picture(read, evidence, filename, state.get("screenshotSha256"))
-            if receipt["profile"] == "candidate" and phase not in {"reopened", "ready"}:
-                live = f"candidate-{expected}-live.png"
-                require(state.get("nativeTapScreenshot") == live,
-                        "Keep the legacy Android frame captured after the native tap and before reopening.")
-                record_native_picture(read, evidence, live, state.get("nativeTapScreenshotSha256"))
+    evidence = collect_native_states(read, LEGACY_NATIVE_EVIDENCE, baseline, current, old_raw, new_raw)
     require(baseline.get("drawTapScreenshot") == "baseline-draw-tap.png",
             "Include the original legacy Android Draw frame captured before reopening.")
-    record_native_picture(read, evidence, "baseline-draw-tap.png", baseline.get("drawTapScreenshotSha256"))
+    record_native_picture(read, evidence, LEGACY_NATIVE_EVIDENCE, "baseline-draw-tap.png", baseline.get("drawTapScreenshotSha256"))
     return evidence
 
 
-def record_native_picture(read: Callable[[str], bytes], evidence: dict[str, bytes], filename: str, expected_sha: str) -> None:
-    path = f"{LEGACY_NATIVE_EVIDENCE}/{filename}"
+def collect_native_states(read: Callable[[str], bytes], directory: str, baseline: dict, current: dict,
+                          old_raw: bytes, new_raw: bytes) -> dict[str, bytes]:
+    evidence = {f"{directory}/baseline.json": old_raw, f"{directory}/candidate.json": new_raw}
+    for receipt in (baseline, current):
+        for phase, state in receipt["states"].items():
+            expected = phase.replace("nextFromOld", "next-from-old")
+            prefix = f"{receipt['profile']}-{expected}"
+            filename = state.get("screenshot")
+            require(filename == f"{prefix}.png", "Name each older Android screenshot by its observed state.")
+            record_native_picture(read, evidence, directory, filename, state.get("screenshotSha256"))
+            live_required = receipt["profile"] == "candidate" and phase not in {"reopened", "ready"}
+            if live_required or directory == LEGACY_NATIVE_UPGRADE_EVIDENCE and prefix == "baseline-graded":
+                live = f"{prefix}-live.png"
+                require(state.get("nativeTapScreenshot") == live,
+                        "Keep the legacy Android frame captured after the native tap and before reopening.")
+                record_native_picture(read, evidence, directory, live, state.get("nativeTapScreenshotSha256"))
+    return evidence
+
+
+def record_native_picture(read: Callable[[str], bytes], evidence: dict[str, bytes], directory: str,
+                          filename: str, expected_sha: str) -> None:
+    path = f"{directory}/{filename}"
     content = read(path)
     require(content.startswith(PNG) and digest(content) == expected_sha,
             f"Older Android viewport screenshot {path} differs from its receipt.")
     evidence[path] = content
+
+
+def native_offline_upgrade_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str) -> dict[str, bytes]:
+    directory, runner = LEGACY_NATIVE_UPGRADE_EVIDENCE, LEGACY_NATIVE_UPGRADE_RUNNER
+    baseline, old_raw = read_native_receipt(read, "baseline", OFFLINE_WEB_APP_PREDECESSOR_APK, OFFLINE_WEB_APP_PREDECESSOR_HTML,
+                                           directory=directory, runner=runner)
+    current, new_raw = read_native_receipt(read, "candidate", apk_sha, html_sha, directory=directory, runner=runner)
+    require(all(report.get("offline") is True and report.get("apkAssets") == ["assets/index.html"] for report in (baseline, current)),
+            "The legacy Android upgrade proof must exercise the isolated HTML asset without the web worker.")
+    states = baseline["states"]
+    require(states.keys() == {"ready", "graded"}, "Show both original playfield states before the offline release update.")
+    native_phase(states["ready"], "DRAW", 5)
+    native_phase(states["graded"], "DEAL", 5)
+    require(baseline.get("drawTap") == center(states["ready"]["actionBounds"]) and
+            baseline.get("gradesAdded") == 1 and baseline.get("savedStateCheckedBeforeReopen") is True and
+            is_digest(baseline.get("savedGradeSha256")), "The exact native predecessor must persist one grade on tap.")
+    verify_native_green(current, baseline, OFFLINE_WEB_APP_PREDECESSOR_APK)
+    for receipt in (baseline, current):
+        for state in receipt["states"].values():
+            draw, viewport = state["actionBounds"], state["viewportBounds"]
+            require(draw[3] - draw[1] >= 52 and viewport[3] - draw[3] <= 16,
+                    "The legacy Android upgrade must keep the large primary action within thumb reach.")
+    return collect_native_states(read, directory, baseline, current, old_raw, new_raw)
