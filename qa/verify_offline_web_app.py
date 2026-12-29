@@ -4,6 +4,7 @@ from collections.abc import Callable
 from hashlib import sha256
 import json
 from pathlib import Path
+from verify_automatic_web_update import requires_automatic_update_results
 import re
 
 OFFLINE_WEB_APP_RELEASE = "1.8.26"
@@ -34,6 +35,10 @@ def digest(content: bytes) -> str:
 
 def requires_offline_web_app_results(version: str) -> bool:
     return version == OFFLINE_WEB_APP_RELEASE
+
+
+def requires_offline_web_app_regression_results(version: str) -> bool:
+    return requires_offline_web_app_results(version) or requires_automatic_update_results(version)
 
 
 def verify_offline_web_app_predecessor(commit: str, html: bytes) -> None:
@@ -120,7 +125,9 @@ def verify_cold_reopen(observed: dict, html_sha: str) -> None:
 
 
 def verify_reconnect(observed: dict, html: bytes, worker: bytes) -> None:
-    current = OFFLINE_WEB_APP_RELEASE
+    version = re.search(rb'<meta name="vp-trainer-version" content="(\d+\.\d+\.\d+)"', html)
+    require(version is not None, "The offline trainer must identify its exact release version.")
+    current = version[1].decode()
     major, minor, patch = current.split(".")
     next_version = f"{major}.{minor}.{int(patch) + 1}"
     old_meta = f'<meta name="vp-trainer-version" content="{current}"'.encode()

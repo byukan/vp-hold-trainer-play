@@ -1,5 +1,5 @@
 /* The trainer is a single self-contained HTML document. */
-const VERSION = "1.8.26";
+const VERSION = "1.8.27";
 const SCOPE = new URL(self.registration.scope);
 const TRAINER_URL = SCOPE.href;
 const SHELL_DATABASE = "vp-hold-trainer-offline-shell";
@@ -163,7 +163,7 @@ self.addEventListener("message", event => {
   event.waitUntil((async () => {
     if (type === "vp-trainer-refresh") await refreshOnce().catch(() => {});
     const stored = await storedTrainer().catch(() => null);
-    reply.postMessage({ ready: Boolean(stored) });
+    reply.postMessage({ ready: Boolean(stored), version: stored?.version });
     reply.close();
   })());
 });

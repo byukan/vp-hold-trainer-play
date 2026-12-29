@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; manifest-src data:; worker-src 'self'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <meta name="vp-trainer-version" content="1.8.26" />
+  <meta name="vp-trainer-version" content="1.8.27" />
   <script>
     const trainerInputPreferences = (() => {
       const root = document.documentElement;
@@ -4869,6 +4869,7 @@
         if (result === "full" || result === "conflict") clearPendingBrowserSave();
         if (result === "partial" || result === "recap") writePendingBrowserSave(pending);
         reportPracticeSave(result);
+        if (result === "full") window.dispatchEvent(new Event("vp-trainer-practice-committed"));
       };
       const locks = window.navigator?.locks;
       if (locks) locks.request(STORAGE_KEY, write).catch(write);
@@ -8672,12 +8673,12 @@
     let androidCardBoundsFrame = 0;
     let lastAndroidCardBounds = null;
 
-    function androidOverlayOpen() {
+    function trainerOverlayOpen() {
       return el.settingsPanel.classList.contains("open") || paysPanelVisible() || reviewPanels.some(panel => panel.open);
     }
 
     function androidCardsActionable() {
-      return !document.hidden && !checked && document.body.classList.contains("hand-in-play") && !androidOverlayOpen();
+      return !document.hidden && !checked && document.body.classList.contains("hand-in-play") && !trainerOverlayOpen();
     }
 
     function sendAndroidCardBounds(bounds) {
@@ -8705,7 +8706,7 @@
     }
 
     function syncAndroidBackHandler() {
-      window.VpTrainerDevice?.setOverlayBackEnabled?.(androidOverlayOpen());
+      window.VpTrainerDevice?.setOverlayBackEnabled?.(trainerOverlayOpen());
       queueAndroidCardBounds();
     }
 
@@ -8968,6 +8969,34 @@
         `<span class="${o.ok ? "selftest-pass" : "selftest-fail"}">${o.ok ? "PASS" : "FAIL"}</span>` +
       `</div>`
     ).join("");
+
+    if (!window.VpTrainerDevice) {
+      window.addEventListener("vp-trainer-web-update-boundary", ({ detail }) => {
+        if (!detail || pendingBrowserSnapshot || browserWriteScheduled || saveConflictDetected || incompatibleSaveDetected ||
+            checkingLock || cardStroke || mouseCardDrag || handActionPointer || handActionSpace || trainerOverlayOpen() ||
+            document.getElementById("practiceSaveStatus").textContent) return;
+
+        const raw = readBrowserSnapshot();
+        if (typeof raw !== "string" || raw !== lastBrowserSnapshot) return;
+        const saved = readSavedState(() => raw);
+        if (saved?.mode !== appState.mode || saved.gameId !== appState.gameId || saved.coins !== appState.coins) return;
+        if (appState.mode === "quiz") {
+          // The round and the visible completion summary belong to this session.
+          detail.ready = quizView === "menu";
+          return;
+        }
+        if (appState.mode === "checker" || currentHand.length === 0) {
+          detail.ready = true;
+          return;
+        }
+        if (!checked && !detail.beforeInteraction) return;
+        const checkpoint = appState.mode === "trainer" ? saved.trainerCheckpoint : saved.replayCheckpoint;
+        detail.ready = checkpoint?.version === 1 && checkpoint.gameId === appState.gameId &&
+          checkpoint.coins === appState.coins && checkpoint.payoutBasis === mistakePayoutBasis() &&
+          checkpoint.checked === checked && checkpoint.heldMask === heldMask &&
+          isValidHand(checkpoint.hand) && checkpoint.hand.every((card, index) => card === currentHand[index]);
+      });
+    }
   })();
   </script>
 <script>
@@ -8981,8 +9010,52 @@
     const workers = navigator.serviceWorker;
     const workerURL = new URL("sw.js", scope).href;
     const status = document.getElementById("offlinePracticeStatus");
+    const pageVersion = document.querySelector('meta[name="vp-trainer-version"]').content;
+    const activePointers = new Set();
+    const activeKeys = new Set();
+    const UPDATE_INPUT_QUIET_MS = 450;
     let registration;
     let requestId = 0;
+    let availableVersion = pageVersion;
+    let beforeInteraction = true;
+    let quietUntil = 0;
+    let updateTimer = 0;
+    let reloading = false;
+
+    function isNewerVersion(candidate, previous) {
+      if (typeof candidate !== "string" || !/^\d+\.\d+\.\d+$/.test(candidate)) return false;
+      const next = candidate.split(".").map(Number);
+      const current = previous.split(".").map(Number);
+      if (!next.every(Number.isSafeInteger)) return false;
+      const difference = next.findIndex((part, index) => part !== current[index]);
+      return difference >= 0 && next[difference] > current[difference];
+    }
+
+    function applyWhenReady() {
+      if (updateTimer || reloading || availableVersion === pageVersion || document.hidden || !navigator.onLine ||
+          activePointers.size || activeKeys.size) return;
+      updateTimer = setTimeout(() => {
+        updateTimer = 0;
+        if (document.hidden || !navigator.onLine || activePointers.size || activeKeys.size) return;
+        if (performance.now() < quietUntil) {
+          applyWhenReady();
+          return;
+        }
+        const boundary = { beforeInteraction, ready: false };
+        window.dispatchEvent(new CustomEvent("vp-trainer-web-update-boundary", { detail: boundary }));
+        if (!boundary.ready) return;
+
+        // Retain this attempt across a reload even if an intermediary serves the old page.
+        const key = "vp_hold_trainer_web_update_attempt";
+        const attempt = pageVersion + ":" + availableVersion;
+        try {
+          if (sessionStorage.getItem(key) === attempt) return;
+          sessionStorage.setItem(key, attempt);
+        } catch (_) { return; }
+        reloading = true;
+        location.reload();
+      }, Math.max(0, Math.ceil(quietUntil - performance.now())));
+    }
 
     function askWorker(type = "vp-trainer-offline-status") {
       const worker = workers.controller;
@@ -8993,11 +9066,15 @@
       channel.port1.onmessage = ({ data }) => {
         clearTimeout(timer);
         channel.port1.close();
-        if (id !== requestId) return;
+        if (worker !== workers.controller) return;
         const ready = data?.ready === true;
-        status.textContent = ready ? "Ready to play offline." : "";
-        status.hidden = !ready;
-        document.documentElement.dataset.offlineReady = String(ready);
+        if (id === requestId) {
+          status.textContent = ready ? "Ready to play offline." : "";
+          status.hidden = !ready;
+          document.documentElement.dataset.offlineReady = String(ready);
+        }
+        if (ready && isNewerVersion(data.version, availableVersion)) availableVersion = data.version;
+        applyWhenReady();
       };
       try {
         worker.postMessage({ type }, [channel.port2]);
@@ -9012,7 +9089,6 @@
         askWorker();
         return;
       }
-      // Saving a newer page for the next launch leaves the active hand alone.
       // An offline launch can be controlled even if its register call fails.
       askWorker("vp-trainer-refresh");
       const existing = registration ? Promise.resolve(registration) : workers.getRegistration(scope.href);
@@ -9024,6 +9100,50 @@
       }).catch(() => {});
     }
 
+    function reopen() {
+      if (document.hidden) return;
+      beforeInteraction = true;
+      checkForUpdate();
+    }
+
+    // A pending upgrade waits through fast Draw-to-Deal input and held keys.
+    function recordInteraction(event) {
+      if (!event.isTrusted) return false;
+      beforeInteraction = false;
+      quietUntil = performance.now() + UPDATE_INPUT_QUIET_MS;
+      return true;
+    }
+
+    function clearActiveInputs() {
+      activePointers.clear();
+      activeKeys.clear();
+    }
+
+    window.addEventListener("pointerdown", event => {
+      if (recordInteraction(event)) activePointers.add(event.pointerId);
+    }, true);
+    for (const type of ["pointerup", "pointercancel"]) {
+      window.addEventListener(type, event => {
+        if (!recordInteraction(event)) return;
+        activePointers.delete(event.pointerId);
+        applyWhenReady();
+      }, true);
+    }
+    window.addEventListener("keydown", event => {
+      if (recordInteraction(event)) activeKeys.add(event.code || event.key);
+    }, true);
+    window.addEventListener("keyup", event => {
+      if (!recordInteraction(event)) return;
+      activeKeys.delete(event.code || event.key);
+      applyWhenReady();
+    }, true);
+    for (const type of ["click", "wheel"]) {
+      window.addEventListener(type, recordInteraction, { capture: true, passive: true });
+    }
+    window.addEventListener("click", applyWhenReady);
+    window.addEventListener("vp-trainer-practice-committed", applyWhenReady);
+    window.addEventListener("blur", clearActiveInputs);
+
     workers.addEventListener("controllerchange", () => askWorker());
     askWorker();
     workers.register(workerURL, { scope: scope.href, updateViaCache: "none" }).then(result => {
@@ -9032,10 +9152,11 @@
     }).then(() => askWorker()).catch(() => {});
     window.addEventListener("online", checkForUpdate);
     window.addEventListener("pageshow", event => {
-      if (event.persisted) checkForUpdate();
+      if (event.persisted) reopen();
     });
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) checkForUpdate();
+      if (document.hidden) clearActiveInputs();
+      else reopen();
     });
   })();
 </script>

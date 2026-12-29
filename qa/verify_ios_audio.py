@@ -160,7 +160,8 @@ def add_screenshot(read: Callable[[str], bytes], directory: str, check: dict, ev
     evidence[path] = content
 
 
-def ios_audio_evidence(read: Callable[[str], bytes], candidate_html_sha: str) -> dict[str, bytes]:
+def ios_audio_evidence(read: Callable[[str], bytes], candidate_html_sha: str, *,
+                       candidate_worker_sha: str | None = None) -> dict[str, bytes]:
     evidence = {}
     runner_sha = digest((QA / IOS_AUDIO_RUNNER).read_bytes())
     test_versions = []
@@ -172,8 +173,16 @@ def ios_audio_evidence(read: Callable[[str], bytes], candidate_html_sha: str) ->
         evidence[path] = read(path)
         report = json.loads(evidence[path])
         verify_report(report, profile, html_sha, runner_sha)
+        if candidate_worker_sha is not None:
+            expected_worker = candidate_worker_sha if profile == "candidate" else None
+            require(report.get("transport") == "loopback" and "workerSha256" in report and
+                    report["workerSha256"] == expected_worker,
+                    "The iPhone audio comparison must use the exact candidate worker on the controlled web origin.")
         test_versions.append(report["browsers"])
         for check in report["checks"]:
+            if candidate_worker_sha is not None:
+                require(check.get("serviceWorkerReady") is (profile == "candidate"),
+                        "The candidate iPhone audio test must use the active worker.")
             verify_check(check, profile)
             add_screenshot(read, directory, check, evidence)
     require(test_versions[0] == test_versions[1], "iPhone audio comparisons must run in the same browser versions.")

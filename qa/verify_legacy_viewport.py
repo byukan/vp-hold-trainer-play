@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 
 from verify_offline_web_app import (
-    OFFLINE_WEB_APP_PREDECESSOR_APK, OFFLINE_WEB_APP_PREDECESSOR_HTML, requires_offline_web_app_results,
+    OFFLINE_WEB_APP_PREDECESSOR_APK, OFFLINE_WEB_APP_PREDECESSOR_HTML, requires_offline_web_app_regression_results,
 )
 
 
@@ -64,7 +64,7 @@ def requires_legacy_viewport_results(version: str) -> bool:
 
 
 def requires_legacy_viewport_regression_results(version: str) -> bool:
-    return requires_legacy_viewport_results(version) or requires_offline_web_app_results(version)
+    return requires_legacy_viewport_results(version) or requires_offline_web_app_regression_results(version)
 
 
 def verify_legacy_viewport_predecessor(commit: str, html: bytes) -> None:
@@ -380,9 +380,11 @@ def record_native_picture(read: Callable[[str], bytes], evidence: dict[str, byte
     evidence[path] = content
 
 
-def native_offline_upgrade_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str) -> dict[str, bytes]:
+def native_offline_upgrade_evidence(read: Callable[[str], bytes], html_sha: str, apk_sha: str, *,
+                                    predecessor_apk: str = OFFLINE_WEB_APP_PREDECESSOR_APK,
+                                    predecessor_html: str = OFFLINE_WEB_APP_PREDECESSOR_HTML) -> dict[str, bytes]:
     directory, runner = LEGACY_NATIVE_UPGRADE_EVIDENCE, LEGACY_NATIVE_UPGRADE_RUNNER
-    baseline, old_raw = read_native_receipt(read, "baseline", OFFLINE_WEB_APP_PREDECESSOR_APK, OFFLINE_WEB_APP_PREDECESSOR_HTML,
+    baseline, old_raw = read_native_receipt(read, "baseline", predecessor_apk, predecessor_html,
                                            directory=directory, runner=runner)
     current, new_raw = read_native_receipt(read, "candidate", apk_sha, html_sha, directory=directory, runner=runner)
     require(all(report.get("offline") is True and report.get("apkAssets") == ["assets/index.html"] for report in (baseline, current)),
@@ -394,7 +396,7 @@ def native_offline_upgrade_evidence(read: Callable[[str], bytes], html_sha: str,
     require(baseline.get("drawTap") == center(states["ready"]["actionBounds"]) and
             baseline.get("gradesAdded") == 1 and baseline.get("savedStateCheckedBeforeReopen") is True and
             is_digest(baseline.get("savedGradeSha256")), "The exact native predecessor must persist one grade on tap.")
-    verify_native_green(current, baseline, OFFLINE_WEB_APP_PREDECESSOR_APK)
+    verify_native_green(current, baseline, predecessor_apk)
     for receipt in (baseline, current):
         for state in receipt["states"].values():
             draw, viewport = state["actionBounds"], state["viewportBounds"]
